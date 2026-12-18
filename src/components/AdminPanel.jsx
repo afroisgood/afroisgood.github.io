@@ -228,10 +228,13 @@ export const AdminPanel = () => {
         setIsSaving(false);
     };
 
-    const saveEntries = (newEntries, date) => save(async () => {
-        const year = date.slice(0, 4);
+    // dates：這次動到的日期；改日期改到別年時，新舊兩年的檔案都要寫（先寫新的，萬一第二個失敗只會多一筆，不會少）
+    const saveEntries = (newEntries, ...dates) => save(async () => {
         const sorted = [...newEntries].sort(byDateAsc);
-        await saveFile(year, sorted.filter(e => e.date.startsWith(year + '-')));
+        const years = [...new Set(dates.filter(Boolean).map(d => d.slice(0, 4)))];
+        for (const year of years) {
+            await saveFile(year, sorted.filter(e => e.date.startsWith(year + '-')));
+        }
         setEntries(sorted);
     });
 
@@ -246,11 +249,12 @@ export const AdminPanel = () => {
         e.preventDefault();
         if (!form.date || !form.artist) { setError('日期與藝人名稱為必填'); return; }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) { setError('日期格式需為 YYYY-MM-DD'); return; }
-        const exists    = entries.find(entry => entry.date === form.date);
-        const newEntries = exists
-            ? entries.map(entry => entry.date === form.date ? form : entry)
-            : [...entries, form];
-        saveEntries(newEntries, form.date);
+        // 編輯時把日期改掉：原本那天的資料要一起移走，不然會留下一份複本
+        const oldDate = selectedEntry && selectedEntry.date !== form.date ? selectedEntry.date : null;
+        const taken   = entries.find(entry => entry.date === form.date);
+        if (oldDate && taken && !window.confirm(form.date + ' 已經有資料（' + taken.artist + '），要用這筆覆蓋嗎？')) return;
+        const newEntries = [...entries.filter(entry => entry.date !== form.date && entry.date !== oldDate), form];
+        saveEntries(newEntries, form.date, oldDate);
     };
 
     const handleDelete = (date) => {
