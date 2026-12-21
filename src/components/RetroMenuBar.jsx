@@ -29,6 +29,9 @@ export const RetroMenuBar = ({
     onToday,
     onShowShortcuts,
     onShowChangelog,
+    isAdmin = false,
+    onAdminLogin,
+    onAdminLogout,
 }) => {
     const [now, setNow] = useState(new Date());
     const [openMenu, setOpenMenu] = useState(null); // 'view' | 'help' | null
@@ -101,6 +104,10 @@ export const RetroMenuBar = ({
                                 <MenuItem label="更新日誌" onSelect={pick(onShowChangelog)} />
                                 <div className="retro-menu-sep" role="separator" />
                                 <MenuItem label="回饋與指正" href={`mailto:${CONTACT_EMAIL}`} onSelect={pick()} />
+                                <div className="retro-menu-sep" role="separator" />
+                                {isAdmin
+                                    ? <MenuItem label="管理者登出" checked onSelect={pick(onAdminLogout)} />
+                                    : <MenuItem label="管理者登入…" onSelect={pick(onAdminLogin)} />}
                             </div>
                         )}
                     </div>

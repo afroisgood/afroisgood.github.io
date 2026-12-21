@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import { EditorNote } from './EditorNote';
 import { IconDisc, IconArrowRight, IconShare, IconCheck } from './Icons';
 import { VintageJazzText } from './VintageJazzText';
+import { ArticleBody } from './ArticleBody';
 import { formatDateString } from '../utils/dateUtils';
 
 export const DailyArticle = ({
@@ -11,6 +12,7 @@ export const DailyArticle = ({
     youtubeId,
     lastYear,
     setIsImmersive,
+    showContent = false,
     className = '',
 }) => {
     const [isCopied, setIsCopied] = useState(false);
@@ -117,7 +119,7 @@ export const DailyArticle = ({
 
     return (
         <div className={`relative w-full max-w-5xl mx-auto ${className}`}>
-            {/* 封面在左、所有資訊收在右側 —— 日期／專輯／藝人只出現一次；日文原文與翻譯只留在後台，前台不公開 */}
+            {/* 封面在左、所有資訊收在右側 —— 日期／專輯／藝人只出現一次；日文原文與翻譯只有管理者登入後才顯示 */}
             <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
                 {/* 復古爵士海報文字裝飾：散落在右半邊，只在桌機＋短標題時顯示 */}
                 {!isLongHeadline && (
@@ -267,6 +269,16 @@ export const DailyArticle = ({
                     )}
                 </div>
             </div>
+
+            {showContent && currentData.content?.trim() && (
+                <section aria-labelledby={`calendar-text-${dateKey}`} className="relative z-10 mt-12 pt-6 border-t-2 border-dashed border-stone-900/40 max-w-3xl mx-auto">
+                    <h3 id={`calendar-text-${dateKey}`} className="font-mono text-[11px] tracking-[0.3em] text-stone-600 uppercase mb-5">
+                        Calendar Text · 日曆原文與翻譯
+                        <span className="ml-2 normal-case tracking-normal font-tc text-[#9a4a10]">（僅管理者可見）</span>
+                    </h3>
+                    <ArticleBody content={currentData.content} noteIdPrefix={dateKey} />
+                </section>
+            )}
         </div>
     );
 };

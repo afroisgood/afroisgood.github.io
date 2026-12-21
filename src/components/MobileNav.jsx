@@ -20,6 +20,9 @@ export const MobileNav = ({
     isVinylSpinning,
     setShowChangelog,
     latestVersion,
+    isAdmin = false,
+    onAdminLogin,
+    onAdminLogout,
 }) => {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -134,6 +137,16 @@ export const MobileNav = ({
 
                     {/* 版權聲明 */}
                     <CopyrightFooter theme="dark" />
+
+                    {/* 管理者登入：登入後單日頁會顯示日曆原文與翻譯 */}
+                    <button
+                        type="button"
+                        onClick={() => { (isAdmin ? onAdminLogout : onAdminLogin)?.(); setDrawerOpen(false); }}
+                        className="mt-4 text-zinc-500 hover:text-amber-400 transition-colors"
+                        style={{ fontFamily: "'Courier New', monospace", fontSize: '11px', letterSpacing: '0.12em' }}
+                    >
+                        {isAdmin ? '管理者登出' : '管理者登入'}
+                    </button>
                 </div>
             </div>
 

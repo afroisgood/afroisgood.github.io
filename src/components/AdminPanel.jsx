@@ -3,21 +3,11 @@ import { useState, useRef, useEffect } from 'react';
 import { IconDisc } from './Icons';
 import { AdminEntryCalendar } from './AdminEntryCalendar';
 import { MOOD_OPTIONS, DEFAULT_MOOD_COLOR } from '../utils/moodColors';
-import { SKIP_TRACKING_KEY } from '../utils/trackVisit';
+import { ADMIN_WORKER_URL, readStoredSession, clearSession, loginAdmin } from '../utils/adminSession';
 
 // 後台服務網址（admin-worker）：登入、讀寫資料、流量、拍照辨識都經過它，
 // GitHub 金鑰只存在 Worker 裡。部署後填進 .env.local 與 GitHub repo 變數 VITE_ADMIN_WORKER_URL
-const ADMIN_WORKER_URL = import.meta.env.VITE_ADMIN_WORKER_URL || '';
-const SESSION_KEY = 'admin_session';
-
-const readStoredSession = () => {
-    try {
-        const stored = JSON.parse(sessionStorage.getItem(SESSION_KEY));
-        return stored?.token && stored.expiresAt > Date.now() ? stored.token : '';
-    } catch {
-        return '';
-    }
-};
+// 登入憑證與主頁共用（見 utils/adminSession.js）
 
 // 資料每年一個檔案（public/data/2026.json…），更新日誌另存 changelog.json；GitHub API 傳的是 base64
 const decodeFile = (content) => JSON.parse(decodeURIComponent(escape(atob(content.replace(/\n/g, '')))));
@@ -80,7 +70,7 @@ const Field = ({ label, children, cls, flagged }) => (
 );
 
 export const AdminPanel = () => {
-    const [session, setSession]           = useState(readStoredSession);
+    const [session, setSession]           = useState(() => readStoredSession()?.token || '');
     const [username, setUsername]         = useState('');
     const [password, setPassword]         = useState('');
     const [isLoggedIn, setIsLoggedIn]     = useState(false);
@@ -116,7 +106,7 @@ export const AdminPanel = () => {
     const [error, setError]       = useState('');
 
     const handleLogout = (reason = '') => {
-        sessionStorage.removeItem(SESSION_KEY);
+        clearSession();
         setSession('');
         setIsLoggedIn(false);
         setPassword('');
@@ -153,16 +143,7 @@ export const AdminPanel = () => {
         setIsLoading(true);
         setError('');
         try {
-            const res = await fetch(ADMIN_WORKER_URL + '/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username, password }),
-            });
-            const result = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(result.error || '登入失敗，請再試一次');
-            sessionStorage.setItem(SESSION_KEY, JSON.stringify(result));
-            // 網站主人自己逛網站不算進流量
-            try { localStorage.setItem(SKIP_TRACKING_KEY, '1'); } catch { /* 讀寫不到就算了 */ }
+            const result = await loginAdmin(username, password);
             setSession(result.token);
             setPassword('');
             await loadData(result.token);

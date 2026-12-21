@@ -12,6 +12,9 @@ import { PageSheet } from './components/PageSheet';
 import { EditorNote } from './components/EditorNote';
 import { IconDisc, IconPlay, IconPause, IconX, IconMaximize } from './components/Icons';
 import { AdminPanel } from './components/AdminPanel';
+import { AdminLoginModal } from './components/AdminLoginModal';
+import { useAdminSession } from './hooks/useAdminSession';
+import { clearSession } from './utils/adminSession';
 import { MobileNav } from './components/MobileNav';
 import { RetroMenuBar } from './components/RetroMenuBar';
 import { RetroTitleBar } from './components/RetroTitleBar';
@@ -82,6 +85,8 @@ const MainApp = () => {
     const sheetSeqRef = useRef(0);
     const [showChangelog, setShowChangelog] = useState(false);
     const [showShortcuts, setShowShortcuts] = useState(false);
+    const [showAdminLogin, setShowAdminLogin] = useState(false);
+    const isAdmin = useAdminSession(); // 管理者登入後，單日頁多顯示日曆原文與翻譯
     const [isImmersive, setIsImmersive] = useState(false);
     const [isMinimized, setIsMinimized] = useState(false);
     const [viewMode, setViewMode] = useState('day'); // 'day' 單日頁 | 'wall' 月份唱片牆 | 'shop' 唱片行
@@ -382,6 +387,7 @@ const MainApp = () => {
         try { localStorage.setItem(HOME_MODE_KEY, mode); } catch { /* 記不住就下次再選 */ }
     };
     const closeShortcuts = useCallback(() => setShowShortcuts(false), []);
+    const closeAdminLogin = useCallback(() => setShowAdminLogin(false), []);
 
     const latestVersion = changelogData[0]?.version || "v1.0.0";
 
@@ -419,6 +425,9 @@ const MainApp = () => {
                 onToday={() => { changeViewMode('day'); handleDateChange(new Date()); }}
                 onShowShortcuts={() => setShowShortcuts(true)}
                 onShowChangelog={() => setShowChangelog(true)}
+                isAdmin={isAdmin}
+                onAdminLogin={() => setShowAdminLogin(true)}
+                onAdminLogout={clearSession}
             />
 
             {playerVideoId && (
@@ -497,6 +506,8 @@ const MainApp = () => {
 
             <ShortcutsModal open={showShortcuts} onClose={closeShortcuts} />
 
+            <AdminLoginModal open={showAdminLogin} onClose={closeAdminLogin} />
+
             <MobileNav
                 selectedDate={selectedDate}
                 currentMonth={currentMonth}
@@ -509,6 +520,9 @@ const MainApp = () => {
                 isVinylSpinning={isVinylSpinning}
                 setShowChangelog={setShowChangelog}
                 latestVersion={latestVersion}
+                isAdmin={isAdmin}
+                onAdminLogin={() => setShowAdminLogin(true)}
+                onAdminLogout={clearSession}
             />
 
             <div className={`max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 relative ${introMode === 'skeleton' ? 'shell-enter' : ''}`}
@@ -548,7 +562,7 @@ const MainApp = () => {
                                 <ShopMode
                                     data={visibleJazzData}
                                     active={viewMode === 'shop'}
-                                    interactive={viewMode === 'shop' && !(isImmersive && !isMinimized) && !showShortcuts && !showChangelog}
+                                    interactive={viewMode === 'shop' && !(isImmersive && !isMinimized) && !showShortcuts && !showChangelog && !showAdminLogin}
                                     nowPlaying={isImmersive && currentData ? { ...currentData, date: dateKey } : null}
                                     isVinylSpinning={isVinylSpinning}
                                     player={player}
@@ -591,6 +605,7 @@ const MainApp = () => {
                             lastYear={lastYearOf(selectedDate)}
                             setIsImmersive={setIsImmersive}
                             revealContent={enterDirection === null}
+                            showContent={isAdmin}
                         />
 
                         {leavingSheets[0]?.direction === 'forward' && (
@@ -612,6 +627,7 @@ const MainApp = () => {
                                     ready
                                     youtubeId={getYouTubeVideoId(sheet.data?.youtube)}
                                     lastYear={lastYearOf(sheet.date)}
+                                    showContent={isAdmin}
                                 />
                             );
                         })}
