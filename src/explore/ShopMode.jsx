@@ -6,7 +6,7 @@ import { buildCrates, shuffled, getYouTubeId, sortNewestFirst } from './crates';
 import { talkFor, todayRecord, recommend } from './shopkeeper';
 import { formatDateString } from '../utils/dateUtils';
 import { CharacterSelect } from './CharacterSelect';
-import { ShopFloor } from './ShopFloor';
+import { ShopRoom } from './ShopRoom';
 import { CrateBrowser } from './CrateBrowser';
 import { ShopTalk } from './ShopTalk';
 import { ShopDeck } from './ShopDeck';
@@ -224,7 +224,7 @@ const ShopMode = ({
 
     return (
         <div className="shop-root">
-            <ShopFloor
+            <ShopRoom
                 character={character}
                 crates={crates}
                 enabled={interactive && !open && !talk}

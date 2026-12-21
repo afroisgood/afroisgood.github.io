@@ -164,19 +164,25 @@ const toRuns = (grid, palette) => {
     return runs;
 };
 
-const compose = (character, legs) => {
+// back：背影，臉（皮膚和眼睛）整片換成頭髮
+const compose = (character, legs, back) => {
     const grid = [...HEAD, ...BODY, ...LEGS[legs]].map(row => row.split(''));
     (OVERLAYS[character.overlay] || []).forEach((row, y) => {
         row.split('').forEach((ch, x) => { if (ch !== '.') grid[y][x] = ch; });
     });
+    if (back) {
+        for (let y = 0; y < HEAD.length; y++) {
+            grid[y] = grid[y].map(ch => (ch === 'S' || ch === 'E' ? 'H' : ch));
+        }
+    }
     return grid.map(row => row.join(''));
 };
 
 const frameCache = new Map();
 
-/** 角色某一格動作的線段，frame：'idle' | 'stride' | 'pass' */
-export const spriteRuns = (character, frame) => {
-    const key = character.id + ':' + frame;
-    if (!frameCache.has(key)) frameCache.set(key, toRuns(compose(character, frame), character.palette));
+/** 角色某一格動作的線段，frame：'idle' | 'stride' | 'pass'；back 為 true 時是背影 */
+export const spriteRuns = (character, frame, back = false) => {
+    const key = character.id + ':' + frame + (back ? ':back' : '');
+    if (!frameCache.has(key)) frameCache.set(key, toRuns(compose(character, frame, back), character.palette));
     return frameCache.get(key);
 };

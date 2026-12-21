@@ -670,61 +670,122 @@ body {
 .shop-char-card__name { font-family: 'Noto Serif TC', serif; font-weight: 700; font-size: 14px; letter-spacing: 0.1em; }
 .shop-char-card__tag { font-size: 8px; color: #c8a048; }
 
-/* 店面 */
-.shop-viewport { position: relative; overflow: hidden; background: #2a1a12; touch-action: pan-y; }
-.shop-world { position: absolute; top: 0; left: 0; cursor: pointer; will-change: transform; }
-.shop-scenery { position: absolute; top: 0; left: 0; display: block; }
-.shop-sign {
-    position: absolute;
-    background: #1c1410;
-    color: #e0bc68;
-    border: 2px solid #c8a048;
-    text-shadow: 0 0 6px rgba(224, 188, 104, 0.7);
-    white-space: nowrap;
+/* 店面（立體）：鏡頭那層 preserve-3d，所有東西都是放在 3D 空間裡的平面 */
+.shop-room {
+    position: relative; overflow: hidden;
+    height: clamp(380px, 66vh, 680px);
+    background: radial-gradient(ellipse at 50% 55%, #2c1d13 0%, #120c08 75%);
+    touch-action: pan-y; cursor: pointer;
 }
-.shop-open { position: absolute; background: #b4513a; color: #f2ece3; }
-/* 年份招牌：黃銅牌子，掛在那一區唱片櫃正上方 */
-.shop-plaque {
-    position: absolute; transform: translateX(-50%);
-    background: #c8a048; color: #2a1a12;
-    border-style: solid; border-color: #6b4630;
-    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
-    white-space: nowrap; pointer-events: none;
+.shop-room__stage { position: absolute; inset: 0; }
+.shop-room__cam { position: absolute; width: 0; height: 0; transform-style: preserve-3d; pointer-events: none; }
+.room-plane {
+    position: absolute; left: 0; top: 0; box-sizing: border-box;
+    transform-origin: 0 0;
+    transition: opacity 0.35s ease;
 }
-.shop-crate { position: absolute; display: block; padding: 0; background: none; border: 0; cursor: pointer; }
-.shop-crate__sleeve { position: absolute; display: block; box-shadow: 1px 0 0 rgba(0, 0, 0, 0.4); }
-.shop-crate__mystery { display: flex; align-items: center; justify-content: center; background: #5b4a6e; color: #e0bc68; }
-.shop-crate__box {
-    position: absolute; left: 0; right: 0; bottom: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    background: #8a5a3a;
-    border-style: solid; border-color: #2a1a12;
-    box-shadow: inset 0 -4px 0 #6b4630;
-    color: #f2ece3;
+/* 面向鏡頭的紙片（店長、吊牌）：轉視角時跟著轉過來 */
+.room-bill { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.35s ease; }
+.room-floor { background: repeating-conic-gradient(#d9c7a5 0 25%, #b39c78 0 50%) 0 0 / 80px 80px; box-shadow: inset 0 0 120px rgba(42, 26, 18, 0.55); }
+.room-pool { background: radial-gradient(closest-side, rgba(255, 214, 150, 0.32), rgba(255, 214, 150, 0)); }
+.room-sunlight {
+    background: linear-gradient(90deg, rgba(255, 226, 170, 0.5), rgba(255, 226, 170, 0));
+    clip-path: polygon(0 0, 55% 0, 100% 100%, 0 100%);
 }
-.shop-crate__sub { color: #e0bc68; }
-.shop-crate--near .shop-crate__box, .shop-crate:hover .shop-crate__box, .shop-crate:focus-visible .shop-crate__box {
-    background: #a8703f;
-    box-shadow: inset 0 -4px 0 #6b4630, 0 0 0 2px #c8a048;
+.room-mat {
+    display: flex; align-items: center; justify-content: center;
+    background: #3a2619; border: 4px solid #2a1a12; color: #e0bc68; font-size: 12px;
 }
-.shop-crate:focus-visible { outline: none; }
-.shop-keeper { position: absolute; overflow: hidden; display: block; padding: 0; border: 0; background: none; cursor: pointer; }
-.shop-keeper:focus-visible { outline: 2px solid #c8a048; outline-offset: 2px; }
-.shop-turntable { position: absolute; pointer-events: none; }
+.room-wall {
+    background:
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 3px, transparent 3px 48px),
+        linear-gradient(#2a1c14, #4a3226 55%, #3a2619 82%, #2a1a12 82%);
+    box-shadow: inset 0 5px 0 #6b4630;
+}
+.room-wall-stub { background: #3a2619; box-shadow: inset 0 4px 0 #8a5a3a; }
+.room-neon {
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(20, 12, 8, 0.82); border: 4px solid #c8a048;
+    color: #ffd89a; font-size: 18px; white-space: nowrap;
+    text-shadow: 0 0 10px rgba(255, 190, 100, 0.85);
+    box-shadow: 0 0 28px rgba(255, 190, 100, 0.45), inset 0 0 18px rgba(255, 190, 100, 0.25);
+}
+.room-window {
+    background:
+        linear-gradient(#2a1a12, #2a1a12) center / 6px 100% no-repeat,
+        linear-gradient(#2a1a12, #2a1a12) center / 100% 6px no-repeat,
+        linear-gradient(160deg, #fff1cc, #e8b870);
+    border: 8px solid #2a1a12;
+    box-shadow: 0 0 46px rgba(255, 214, 150, 0.55);
+}
+.room-sunbeam { background: linear-gradient(rgba(255, 226, 170, 0.3), rgba(255, 226, 170, 0)); }
+.room-poster { border: 5px solid #e8dcc4; box-shadow: 4px 6px 0 rgba(0, 0, 0, 0.45); }
+.room-door {
+    display: flex; align-items: flex-start; justify-content: center; padding-top: 18px;
+    background: linear-gradient(#6f9aa0, #a9cdd0) 50% 14px / 70px 70px no-repeat, #6b4630;
+    border: 6px solid #2a1a12;
+}
+.room-door__open { padding: 4px 6px; background: #b4513a; color: #f2ece3; font-size: 11px; }
+.room-rec { border: 3px solid #f2ece3; }
+.room-rec--sleeve { box-shadow: inset 0 0 0 200px rgba(0, 0, 0, 0.18); }
+.room-rec--mystery { display: flex; align-items: center; justify-content: center; background: #5b4a6e; color: #e0bc68; font-size: 30px; }
+.room-crate {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 0; border: 4px solid #2a1a12;
+    background: #8a5a3a; color: #f2ece3;
+    box-shadow: inset 0 -8px 0 #6b4630;
+    cursor: pointer; pointer-events: auto;
+    transition: opacity 0.35s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+.room-crate__label { font-size: 17px; }
+.room-crate__sub { font-size: 11px; color: #e0bc68; }
+.room-crate--near, .room-crate:hover, .room-crate:focus-visible {
+    background: #a8703f; outline: none;
+    box-shadow: inset 0 -8px 0 #6b4630, 0 0 0 5px #c8a048, 0 0 30px rgba(255, 200, 110, 0.6);
+}
+.room-plaque {
+    display: flex; align-items: center; justify-content: center;
+    background: #c8a048; color: #2a1a12; font-size: 16px;
+    border: 4px solid #6b4630; box-shadow: 0 -40px 0 -18px #2a1a12, 4px 5px 0 rgba(0, 0, 0, 0.45);
+}
+.room-counter {
+    background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 3px, transparent 3px 40px), #6e4a32;
+    border: 4px solid #2a1a12; box-shadow: inset 0 8px 0 #8a5a3a;
+}
+.room-speaker { background: radial-gradient(circle at 50% 62%, #111 0 13px, #3a3430 14px 16px, transparent 17px), #2a2420; border: 3px solid #111; }
+.room-disc svg { display: block; }
 .shop-turntable--spinning svg { animation: spin 1.6s steps(8) infinite; }
-.shop-nowplaying {
-    position: absolute; box-sizing: border-box;
-    display: flex; flex-direction: column; gap: 4px;
-    background: #1c1410; border: 2px solid #6b4630;
-    color: #e0bc68; pointer-events: none;
+.room-arm { background: #c9c2b8; box-shadow: 0 0 0 1px #4a4440; }
+.room-keeper { padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.room-keeper svg { width: 100%; height: 100%; }
+.room-keeper:focus-visible { outline: 4px solid #c8a048; outline-offset: 2px; }
+.room-nowplaying {
+    display: flex; flex-direction: column; justify-content: center; gap: 6px;
+    padding: 8px 12px;
+    background: #1c1410; border: 4px solid #6b4630;
+    box-shadow: 0 -60px 0 -28px #2a1a12, 5px 6px 0 rgba(0, 0, 0, 0.45);
+    color: #e0bc68;
 }
+.room-nowplaying__label { font-size: 11px; }
 .shop-nowplaying__row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .shop-nowplaying__text {
     color: #f2ece3; font-family: 'Courier New', monospace; font-weight: bold;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
-.shop-shadow { position: absolute; background: rgba(0, 0, 0, 0.28); border-radius: 50%; pointer-events: none; }
-.shop-player { position: absolute; pointer-events: none; }
+.room-nowplaying .shop-nowplaying__row { gap: 10px; }
+.room-nowplaying__text { font-size: 17px; }
+.room-shadow { background: radial-gradient(closest-side, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0)); transition: none; }
+.room-sprite { pointer-events: none; transition: none; }
+.room-sprite svg { width: 100%; height: 100%; }
+/* 景深：上下兩條模糊，中間清楚（只在大螢幕開，手機省電） */
+.shop-room__blur { position: absolute; left: 0; right: 0; pointer-events: none; display: none; }
+@media (min-width: 768px) {
+    .shop-room__blur { display: block; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+    .shop-room__blur--top { top: 0; height: 22%; mask-image: linear-gradient(#000 20%, transparent); -webkit-mask-image: linear-gradient(#000 20%, transparent); }
+    .shop-room__blur--bottom { bottom: 0; height: 18%; mask-image: linear-gradient(transparent, #000 80%); -webkit-mask-image: linear-gradient(transparent, #000 80%); }
+}
+.shop-room__vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 52%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.6) 100%); }
+.shop-room .shop-bubble { z-index: 2; }
 .shop-bubble {
     position: absolute; transform: translate(-50%, -100%);
     padding: 6px 10px;
@@ -773,7 +834,11 @@ body {
 .shop-guide__item:last-child { border-bottom: 0; }
 .shop-guide__item:hover, .shop-guide__item:focus-visible { background: #3a2418; color: #e0bc68; outline: none; }
 .shop-guide__sub { font-family: 'Courier New', monospace; font-weight: normal; font-size: 11px; color: #a8977a; white-space: nowrap; }
-@media (hover: none) { .shop-hud__keys, .shop-bubble__key { display: none; } }
+.shop-hud__tap { display: none; font-family: 'Courier New', monospace; font-size: 11px; font-weight: normal; color: #a8977a; }
+@media (hover: none) {
+    .shop-hud__keys, .shop-bubble__key { display: none; }
+    .shop-hud__tap { display: inline; }
+}
 
 /* 跟店長說話：店裡下方跳出對話框，店長遞一張唱片 */
 .shop-talk {
@@ -920,6 +985,7 @@ body {
     .shop-bubble, .crate-browser,
     .shop-talk, .shop-talk__box, .shop-talk__cover, .shop-guide__menu { animation: none; }
     .shop-turntable--spinning svg { animation-duration: 4s; }
+    .room-plane, .room-bill, .room-crate { transition: none; }
     .dig-rec, .dig-rec::after { transition: none; }
 }
 
