@@ -683,6 +683,14 @@ body {
     white-space: nowrap;
 }
 .shop-open { position: absolute; background: #b4513a; color: #f2ece3; }
+/* 年份招牌：黃銅牌子，掛在那一區唱片櫃正上方 */
+.shop-plaque {
+    position: absolute; transform: translateX(-50%);
+    background: #c8a048; color: #2a1a12;
+    border-style: solid; border-color: #6b4630;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+    white-space: nowrap; pointer-events: none;
+}
 .shop-crate { position: absolute; display: block; padding: 0; background: none; border: 0; cursor: pointer; }
 .shop-crate__sleeve { position: absolute; display: block; box-shadow: 1px 0 0 rgba(0, 0, 0, 0.4); }
 .shop-crate__mystery { display: flex; align-items: center; justify-content: center; background: #5b4a6e; color: #e0bc68; }
@@ -746,6 +754,25 @@ body {
     font-family: 'Noto Serif TC', serif; font-weight: 700; font-size: 14px; letter-spacing: 0.08em;
 }
 .shop-hud__keys { font-family: 'Courier New', monospace; font-size: 11px; font-weight: normal; color: #a8977a; }
+/* 店內導覽：HUD 上的按鈕，往上展開地點清單 */
+.shop-guide { position: relative; }
+.shop-guide__menu {
+    position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 4;
+    display: flex; flex-direction: column;
+    min-width: 200px; max-height: 320px; overflow-y: auto;
+    background: #1c1410; border: 2px solid #f2ece3; box-shadow: 4px 4px 0 #000;
+    animation: shopBubbleIn 0.18s steps(3) both;
+}
+.shop-guide__item {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+    min-height: 40px; padding: 8px 12px;
+    background: none; border: 0; border-bottom: 1px solid #3a2808;
+    color: #f2ece3; text-align: left; cursor: pointer;
+    font-family: 'Noto Serif TC', serif; font-weight: 700; font-size: 14px; letter-spacing: 0.06em;
+}
+.shop-guide__item:last-child { border-bottom: 0; }
+.shop-guide__item:hover, .shop-guide__item:focus-visible { background: #3a2418; color: #e0bc68; outline: none; }
+.shop-guide__sub { font-family: 'Courier New', monospace; font-weight: normal; font-size: 11px; color: #a8977a; white-space: nowrap; }
 @media (hover: none) { .shop-hud__keys, .shop-bubble__key { display: none; } }
 
 /* 跟店長說話：店裡下方跳出對話框，店長遞一張唱片 */
@@ -808,6 +835,9 @@ body {
 .crate-browser__title { font-family: 'Noto Serif TC', serif; font-weight: 900; font-size: 20px; letter-spacing: 0.08em; margin-top: 6px; }
 .crate-browser__desc { font-family: 'Noto Serif TC', serif; font-size: 12px; color: #a8977a; letter-spacing: 0.06em; margin-top: 2px; }
 .crate-browser__body { display: grid; gap: 16px; padding-top: 16px; }
+.crate-months { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; }
+.crate-months__btn { min-height: 32px; padding: 0 8px; font-size: 11px; box-shadow: 2px 2px 0 #000; }
+.crate-months__btn[aria-pressed="true"] { background: #c8a048; border-color: #c8a048; color: #1c1410; }
 @media (min-width: 768px) {
     .crate-browser__body { grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 28px; align-items: start; }
     .crate-browser__count { grid-column: 1; grid-row: 2; }
@@ -851,7 +881,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
     .shop-bubble, .crate-cover--next, .crate-cover--prev, .crate-browser,
-    .shop-talk, .shop-talk__box, .shop-talk__cover { animation: none; }
+    .shop-talk, .shop-talk__box, .shop-talk__cover, .shop-guide__menu { animation: none; }
     .shop-turntable--spinning svg { animation-duration: 4s; }
 }
 

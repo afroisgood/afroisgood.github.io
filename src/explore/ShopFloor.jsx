@@ -1,10 +1,12 @@
 // 唱片行店內：橫向捲動的一條走道。門口在最左邊，一進門就是櫃台（店長和唱盤），再往裡是沿牆排開的唱片櫃。
+// 唱片櫃依 section 分區（門口三櫃、各年份），區與區之間隔一根柱子，年份區的牆上掛年份招牌；
+// 「店內導覽」選一個地方，角色就跑過去。
 // 座標都用「像素格」計算，畫面上一格 = scale 個螢幕像素（手機 3、桌機 4）。
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PixelSprite } from './PixelSprite';
 import { PixelCover } from './PixelCover';
 import { SHOPKEEPER } from './sprites';
-import { coverSrc } from './crates';
+import { coverSrc, crateSections } from './crates';
 import { useWalkCycle } from './useWalkCycle';
 
 const H = 120;           // 場景高度
@@ -19,12 +21,31 @@ const START_X = 30;
 const MIN_X = 10;
 const SPEED = 84;        // 每秒走幾格
 const REACH = 22;        // 離唱片櫃中心多近算站在櫃子前
+const SECTION_GAP = 14;  // 分區之間多空出來的寬度（中間立一根柱子）
+const RUSH_SECONDS = 0.9; // 用店內導覽時，再遠也大約這麼久跑到
 
 const SLEEVES = ['#2f4a5c', '#c8a048', '#7a3b2e', '#d9cbb4', '#3d5a40', '#b4513a', '#5b4a6e'];
 
-const crateCenter = (i) => CRATE_START + i * CRATE_STEP + CRATE_W / 2;
-const worldWidth = (crateCount) => CRATE_START + crateCount * CRATE_STEP + 6;
+// 每個櫃子的中心 x、分區之間的柱子 x、整間店的寬度
+const layoutCrates = (crates) => {
+    const centers = [];
+    const pillars = [];
+    let left = CRATE_START;
+    crates.forEach((crate, i) => {
+        if (i > 0 && crate.section !== crates[i - 1].section) {
+            pillars.push(left - (CRATE_STEP - CRATE_W) / 2 + SECTION_GAP / 2);
+            left += SECTION_GAP;
+        }
+        centers.push(left + CRATE_W / 2);
+        left += CRATE_STEP;
+    });
+    return { centers, pillars, worldW: left + 6 };
+};
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+const prefersReducedMotion = () => {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
 
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 
@@ -50,7 +71,7 @@ const usePlayerMovement = (worldW, enabled) => {
                 targetRef.current = null;
             } else if (targetRef.current) {
                 const diff = targetRef.current.x - xRef.current;
-                if (Math.abs(diff) <= SPEED * dt) {
+                if (Math.abs(diff) <= targetRef.current.speed * dt) {
                     xRef.current = targetRef.current.x;
                     arrived = targetRef.current;
                     targetRef.current = null;
@@ -59,7 +80,7 @@ const usePlayerMovement = (worldW, enabled) => {
                 }
             }
             if (dir) {
-                xRef.current = clamp(xRef.current + dir * SPEED * dt, MIN_X, worldW - MIN_X);
+                xRef.current = clamp(xRef.current + dir * (targetRef.current?.speed ?? SPEED) * dt, MIN_X, worldW - MIN_X);
                 setFacing(dir);
             }
             setX(xRef.current);
@@ -80,8 +101,13 @@ const usePlayerMovement = (worldW, enabled) => {
         if (dir) kick();
     }, [kick]);
 
-    const walkTo = useCallback((targetX, then = null) => {
-        targetRef.current = { x: clamp(targetX, MIN_X, worldW - MIN_X), then };
+    // rush：店內導覽用，路再遠也差不多 RUSH_SECONDS 秒跑到；減少動態效果時直接到
+    const walkTo = useCallback((targetX, then = null, { rush = false } = {}) => {
+        const x = clamp(targetX, MIN_X, worldW - MIN_X);
+        const speed = !rush ? SPEED
+            : prefersReducedMotion() ? Infinity
+            : Math.max(SPEED, Math.abs(x - xRef.current) / RUSH_SECONDS);
+        targetRef.current = { x, then, speed };
         kick();
     }, [kick, worldW]);
 
@@ -118,7 +144,7 @@ const PixelDisc = ({ size, label }) => {
 };
 
 // 牆、地板、門、燈、唱片櫃、櫃台：角色走動時不用重畫，所以包成 memo
-const ShopScenery = memo(({ crates, scale, worldW, nearId, onCrateClick, onCrateFocus, onKeeperClick, nowPlaying, isVinylSpinning }) => {
+const ShopScenery = memo(({ crates, layout, sections, scale, worldW, nearId, onCrateClick, onCrateFocus, onKeeperClick, nowPlaying, isVinylSpinning }) => {
     const u = (n) => n * scale;
     const cLeft = COUNTER_LEFT;
     const planks = [];
@@ -168,6 +194,14 @@ const ShopScenery = memo(({ crates, scale, worldW, nearId, onCrateClick, onCrate
                 <rect x={10} y={62} width={32} height={FLOOR_Y - 65} fill="#6b4630" />
                 <rect x={36} y={66} width={3} height={4} fill="#c8a048" />
 
+                {/* 分區之間的柱子 */}
+                {layout.pillars.map(px => (
+                    <g key={px}>
+                        <rect x={px - 2} y={4} width={5} height={FLOOR_Y - 7} fill="#2a1a12" />
+                        <rect x={px - 1} y={4} width={1} height={FLOOR_Y - 7} fill="#6b4630" />
+                    </g>
+                ))}
+
                 {/* 櫃台與唱盤 */}
                 <rect x={cLeft} y={66} width={COUNTER_W} height={FLOOR_Y + 6 - 66} fill="#6b4630" />
                 <rect x={cLeft - 2} y={64} width={COUNTER_W + 4} height={4} fill="#8a5a3a" />
@@ -187,8 +221,25 @@ const ShopScenery = memo(({ crates, scale, worldW, nearId, onCrateClick, onCrate
                 OPEN
             </div>
 
+            {/* 年份招牌：掛在那一區唱片櫃的正上方 */}
+            {sections.filter(sec => sec.id !== 'front').map(sec => (
+                <div
+                    key={sec.id}
+                    className="shop-plaque shop-pixel-text"
+                    style={{
+                        left: u((layout.centers[sec.first] + layout.centers[sec.last]) / 2),
+                        top: u(34),
+                        padding: `${u(1.5)}px ${u(2.5)}px`,
+                        fontSize: Math.round(scale * 3),
+                        borderWidth: Math.max(2, Math.round(scale / 2)),
+                    }}
+                >
+                    {sec.label}
+                </div>
+            ))}
+
             {crates.map((crate, i) => {
-                const cx = crateCenter(i);
+                const cx = layout.centers[i];
                 const front = crate.records[0];
                 return (
                     <button
@@ -257,9 +308,15 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
     const worldRef = useRef(null);
     const [viewportW, setViewportW] = useState(0);
     const scale = viewportW && viewportW < 560 ? 3 : 4;
-    const worldW = worldWidth(crates.length);
+    const layout = useMemo(() => layoutCrates(crates), [crates]);
+    const sections = useMemo(() => crateSections(crates), [crates]);
+    const { worldW, centers } = layout;
+    const [guideWanted, setGuideOpen] = useState(false);
+    const guideOpen = guideWanted && enabled; // 打開唱片櫃、進沉浸模式時先收起來
+    const guideRef = useRef(null);
+    const walking = enabled && !guideOpen;
 
-    const { x, facing, moving, hold, walkTo } = usePlayerMovement(worldW, enabled);
+    const { x, facing, moving, hold, walkTo } = usePlayerMovement(worldW, walking);
     const frame = useWalkCycle(moving);
 
     useEffect(() => {
@@ -270,17 +327,45 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
         return () => ro.disconnect();
     }, []);
 
-    let near = null;
-    crates.forEach((crate, i) => {
-        const d = Math.abs(crateCenter(i) - x);
-        if (d < REACH && (!near || d < near.d)) near = { crate, d };
-    });
-    const nearCrate = near?.crate || null;
+    let closest = 0;
+    centers.forEach((cx, i) => { if (Math.abs(cx - x) < Math.abs(centers[closest] - x)) closest = i; });
+    const nearCrate = Math.abs(centers[closest] - x) < REACH ? crates[closest] : null;
     const atCounter = !nearCrate && x > COUNTER_LEFT - 8 && x < COUNTER_LEFT + COUNTER_W + 4;
+    const inAisle = x >= CRATE_START - 8;
+    const hereSection = sections.find(sec => closest >= sec.first && closest <= sec.last);
+
+    // 店內導覽：點選單外面或按 Esc 收起來
+    useEffect(() => {
+        if (!guideOpen) return;
+        const onPointerDown = (e) => { if (!guideRef.current?.contains(e.target)) setGuideOpen(false); };
+        const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); setGuideOpen(false); } };
+        document.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [guideOpen]);
+
+    const rushTo = (targetX) => {
+        setGuideOpen(false);
+        walkTo(targetX, null, { rush: true });
+    };
+    const guidePlaces = [
+        { key: 'counter', title: '櫃台', sub: '店長、唱盤', x: COUNTER_LEFT + COUNTER_W - 28 },
+        ...sections.flatMap(sec => sec.id === 'front'
+            ? crates.slice(sec.first, sec.last + 1).map((crate, j) => ({ key: crate.id, title: crate.title, sub: `${crate.records.length} 張`, x: centers[sec.first + j] }))
+            : [{
+                key: 'sec-' + sec.id,
+                title: sec.title,
+                sub: `${sec.last - sec.first + 1} 櫃 · ${crates.slice(sec.first, sec.last + 1).reduce((n, c) => n + c.records.length, 0)} 張`,
+                x: centers[sec.first],
+            }]),
+    ];
 
     // 鍵盤：← → / A D 走路，↑ / W / Enter 翻眼前的唱片櫃，在櫃台前就是跟店長說話
     useEffect(() => {
-        if (!enabled) return;
+        if (!walking) return;
         const LEFT = ['ArrowLeft', 'a', 'A'];
         const RIGHT = ['ArrowRight', 'd', 'D'];
         const onDown = (e) => {
@@ -306,12 +391,12 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
             window.removeEventListener('keyup', onUp);
             window.removeEventListener('blur', onBlur);
         };
-    }, [enabled, hold, nearCrate, atCounter, onOpenCrate, onTalk]);
+    }, [walking, hold, nearCrate, atCounter, onOpenCrate, onTalk]);
 
-    const handleCrateClick = useCallback((i) => walkTo(crateCenter(i), () => onOpenCrate(crates[i])), [walkTo, crates, onOpenCrate]);
+    const handleCrateClick = useCallback((i) => walkTo(centers[i], () => onOpenCrate(crates[i])), [walkTo, centers, crates, onOpenCrate]);
     const handleKeeperClick = useCallback(() => walkTo(COUNTER_LEFT + COUNTER_W - 28, onTalk), [walkTo, onTalk]);
     // 用 Tab 移到畫面外的櫃子時，角色走過去、鏡頭跟著走
-    const handleCrateFocus = useCallback((i) => walkTo(crateCenter(i)), [walkTo]);
+    const handleCrateFocus = useCallback((i) => walkTo(centers[i]), [walkTo, centers]);
 
     const handleFloorClick = (e) => {
         const rect = worldRef.current.getBoundingClientRect();
@@ -350,6 +435,8 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
                 >
                     <ShopScenery
                         crates={crates}
+                        layout={layout}
+                        sections={sections}
                         scale={scale}
                         worldW={worldW}
                         nearId={nearCrate?.id}
@@ -365,7 +452,7 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
                         <PixelSprite character={character} frame={frame} scale={scale} flip={facing < 0} />
                     </div>
 
-                    {nearCrate && enabled && !moving && (
+                    {nearCrate && walking && !moving && (
                         <button
                             type="button"
                             className="shop-bubble"
@@ -375,7 +462,7 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
                             翻「{nearCrate.title}」<span className="shop-bubble__key">↑</span>
                         </button>
                     )}
-                    {atCounter && !nearCrate && enabled && !moving && (
+                    {atCounter && !nearCrate && walking && !moving && (
                         <button
                             type="button"
                             className="shop-bubble"
@@ -394,7 +481,10 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
                     <button type="button" className="shop-btn shop-btn--square" aria-label="往右走" {...holdProps(1)}>▶</button>
                 </div>
                 <p className="shop-hud__where">
-                    {nearCrate ? `${nearCrate.title} · ${nearCrate.records.length} 張` : atCounter ? '櫃台' : x < COUNTER_LEFT - 8 ? '門口' : '走道'}
+                    {nearCrate ? `${nearCrate.title} · ${nearCrate.records.length} 張`
+                        : atCounter ? '櫃台'
+                        : x < COUNTER_LEFT - 8 ? '門口'
+                        : inAisle && hereSection ? `走道 · ${hereSection.title}` : '走道'}
                     <span className="shop-hud__keys">{atCounter ? '← → 走路 · ↑ 跟店長聊聊' : '← → 走路 · ↑ 翻唱片'}</span>
                 </p>
                 <div className="shop-hud__actions">
@@ -405,6 +495,28 @@ export const ShopFloor = ({ character, crates, enabled, onOpenCrate, onTalk, onC
                             翻唱片
                         </button>
                     )}
+                    <div ref={guideRef} className="shop-guide">
+                        <button
+                            type="button"
+                            className="shop-btn"
+                            aria-haspopup="menu"
+                            aria-expanded={guideOpen}
+                            disabled={!enabled}
+                            onClick={() => setGuideOpen(v => !v)}
+                        >
+                            店內導覽
+                        </button>
+                        {guideOpen && (
+                            <div role="menu" aria-label="店內導覽" className="shop-guide__menu">
+                                {guidePlaces.map(place => (
+                                    <button key={place.key} type="button" role="menuitem" className="shop-guide__item" onClick={() => rushTo(place.x)}>
+                                        <span>{place.title}</span>
+                                        <span className="shop-guide__sub">{place.sub}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                     <button type="button" className="shop-btn" onClick={onChangeCharacter}>換角色</button>
                 </div>
             </div>

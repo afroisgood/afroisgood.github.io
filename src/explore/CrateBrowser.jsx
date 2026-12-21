@@ -24,6 +24,15 @@ export const CrateBrowser = ({ crate, records, startIndex = 0, enabled, covered 
     const note = record?.editorNote?.trim();
     const albumNote = record?.albumNotes?.trim();
 
+    // 往年的櫃子一整年都在裡面，可以直接跳到某個月
+    const months = crate.months;
+    const month = months && Number(record?.date.slice(5, 7));
+    const jumpTo = (start) => {
+        if (start === index) return;
+        setDir(start > index ? 1 : -1);
+        setIndex(start);
+    };
+
     const flip = (step) => {
         if (records.length < 2) return;
         setDir(step);
@@ -66,6 +75,22 @@ export const CrateBrowser = ({ crate, records, startIndex = 0, enabled, covered 
                 </div>
                 <button ref={closeRef} type="button" className="shop-btn" onClick={onClose}>✕ 放回去</button>
             </header>
+
+            {months && (
+                <div className="crate-months" role="group" aria-label="跳到月份">
+                    {months.map(m => (
+                        <button
+                            key={m.month}
+                            type="button"
+                            className="shop-btn crate-months__btn"
+                            aria-pressed={m.month === month}
+                            onClick={() => jumpTo(m.start)}
+                        >
+                            {m.label}
+                        </button>
+                    ))}
+                </div>
+            )}
 
             <div className="crate-browser__body">
                 <div className="crate-browser__stage">
