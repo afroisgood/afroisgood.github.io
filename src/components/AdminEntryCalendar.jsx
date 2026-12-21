@@ -14,7 +14,10 @@ const EntryRow = ({ entry, isSelected, onSelect }) => (
         onClick={() => onSelect(entry)}
         className={'w-full text-left px-4 py-3 border-b border-zinc-800/50 hover:bg-zinc-800 transition-colors ' + (isSelected ? 'bg-zinc-800 border-l-2 border-l-amber-500' : '')}
     >
-        <p className="text-amber-500 text-[10px] font-mono mb-0.5">{entry.date}</p>
+        <p className="text-amber-500 text-[10px] font-mono mb-0.5">
+            {entry.date}
+            {entry.staffPick && <span className="ml-2" title="店長精選">★ 精選</span>}
+        </p>
         <p className="text-white text-xs font-bold truncate">{entry.artist || '（未填）'}</p>
         <p className="text-zinc-500 text-[10px] truncate">{entry.album || '-'}</p>
     </button>

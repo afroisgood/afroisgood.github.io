@@ -571,6 +571,16 @@ export const AdminPanel = () => {
                             <Field label="專輯資訊補充（前台顯示）" cls="mb-5">
                                 <textarea value={form.albumNotes} onChange={setField('albumNotes')} rows={4} placeholder="選填：發行年份、廠牌、樂手、錄音背景等自己查到的資訊" className={inputCls + ' resize-y'} />
                             </Field>
+                            {/* 沒勾就不存這個欄位（undefined 不會寫進 JSON），資料檔才不會每筆都多一行 false */}
+                            <label className="flex items-center gap-3 mb-5 cursor-pointer select-none">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(form.staffPick)}
+                                    onChange={e => setForm(prev => ({ ...prev, staffPick: e.target.checked || undefined }))}
+                                    className="w-4 h-4 accent-amber-500"
+                                />
+                                <span className="text-zinc-300 text-sm font-tc">★ 放進唱片行「店長精選」櫃</span>
+                            </label>
                             <Field label="專輯封面圖片 URL" cls="mb-5" flagged={recognizedFields.includes('imageUrl')}>
                                 <input type="url" value={form.imageUrl} onChange={setField('imageUrl')} placeholder="https://i.imgur.com/..." className={inputCls} />
                             </Field>

@@ -35,9 +35,10 @@ export const buildCrates = (data) => {
         { id: 'new', section: 'front', label: 'NEW', sub: 'IN', title: '新進唱片', desc: '最近七天的推薦', records: newestFirst.slice(0, 7) },
     ];
 
-    const picks = newestFirst.filter(r => r.editorNote?.trim() || r.albumNotes?.trim());
+    // 店長精選由網站主人在後台逐張勾選（staffPick）
+    const picks = newestFirst.filter(r => r.staffPick);
     if (picks.length) {
-        crates.push({ id: 'picks', section: 'front', label: 'PICK', sub: 'STAFF', title: '店長精選', desc: '有石編的話或專輯補充的唱片', records: picks });
+        crates.push({ id: 'picks', section: 'front', label: 'PICK', sub: 'STAFF', title: '店長精選', desc: '店長親手挑的唱片', records: picks });
     }
 
     // 盲抽箱排第三個（沒有店長精選時就是第二個），一進門就找得到
