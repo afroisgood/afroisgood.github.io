@@ -844,22 +844,59 @@ body {
     .crate-browser__info { grid-column: 2; grid-row: 1 / span 2; }
 }
 .crate-browser__stage { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.crate-cover {
-    position: relative;
-    width: min(56vw, 280px); aspect-ratio: 1;
-    background: #3a2808;
-    border: 3px solid #f2ece3;
-    box-shadow: 6px 6px 0 #000;
+/* 立體木箱：所有尺寸都照封面邊長 --s 算，手機到桌機同一套比例。
+   每張唱片帶 --d（離最前面幾張）：後面的一張比一張高、往後退，露出上緣；最前面那張翻過去就往前倒、淡掉 */
+.crate-dig {
+    --s: min(50vw, 240px);
+    position: relative; flex: none;
+    width: calc(var(--s) * 1.2); height: calc(var(--s) * 1.62);
+    perspective: 900px; perspective-origin: 50% -30%;
     touch-action: pan-y;
 }
-.crate-cover--next { animation: crateFlipNext 0.22s steps(4) both; }
-.crate-cover--prev { animation: crateFlipPrev 0.22s steps(4) both; }
+/* 場景本身是 z=0 的平面，會擋在往後傾的唱片前面：讓它不吃點擊，只有唱片可以點 */
+.crate-dig__scene { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; }
+.dig-rec {
+    position: absolute; left: calc(var(--s) * 0.1); top: calc(var(--s) * 0.48);
+    width: var(--s); height: var(--s); box-sizing: border-box; padding: 0;
+    background: #3a2808; border: 3px solid #f2ece3; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+    cursor: pointer; pointer-events: auto; transform-origin: 50% 100%;
+    transform: translate3d(0, calc(var(--s) * -0.07 * var(--d)), calc(var(--s) * -0.13 * var(--d))) rotateX(10deg);
+    transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.35s ease;
+}
+.dig-rec::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: #000; opacity: clamp(0, calc(0.18 + var(--d) * 0.1), 0.72); transition: opacity 0.4s;
+}
+.dig-rec img { -webkit-user-drag: none; pointer-events: none; }
+.dig-rec:focus-visible { outline: 2px solid #c8a048; outline-offset: 3px; }
+.dig-rec--front::after, .dig-rec--pulled::after { opacity: 0; }
+.dig-rec--pulled { transform: translate3d(0, calc(var(--s) * -0.4), calc(var(--s) * 0.62)) rotateX(0deg); }
+/* 翻過去的那張先倒下一段再淡掉，看得到往前倒的動作 */
+.dig-rec--flipped {
+    transform: translate3d(0, calc(var(--s) * 0.19), calc(var(--s) * 0.17)) rotateX(-86deg);
+    transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.2s ease 0.22s;
+}
+.dig-rec--gone { opacity: 0; pointer-events: none; }
+.crate-dig__front, .crate-dig__side {
+    position: absolute; top: calc(var(--s) * 1.12); height: calc(var(--s) * 0.5);
+    box-sizing: border-box; pointer-events: none;
+}
+.crate-dig__front {
+    left: 0; width: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    background: #8a5a3a; border: 3px solid #2a1a12; box-shadow: inset 0 -8px 0 #6b4630;
+    transform: translateZ(calc(var(--s) * 0.33));
+}
+.crate-dig__side { width: calc(var(--s) * 0.95); background: #5a3a26; transform-origin: 0 50%; transform: translateZ(calc(var(--s) * 0.33)) rotateY(90deg); }
+.crate-dig__side--l { left: 0; }
+.crate-dig__side--r { left: 100%; background: #4a2f22; }
+.crate-dig__label { font-size: calc(var(--s) * 0.06); color: #f2ece3; }
+.crate-dig__sub { font-size: calc(var(--s) * 0.036); color: #e0bc68; }
+.crate-browser__hint { font-family: 'Noto Serif TC', serif; font-size: 12px; letter-spacing: 0.06em; color: #a8977a; }
 @keyframes crateFlipNext { from { opacity: 0; transform: translateX(24px) rotate(2deg); } to { opacity: 1; transform: none; } }
-@keyframes crateFlipPrev { from { opacity: 0; transform: translateX(-24px) rotate(-2deg); } to { opacity: 1; transform: none; } }
-.crate-cover img { -webkit-user-drag: none; pointer-events: none; }
 .crate-cover__blank { display: flex; align-items: flex-end; height: 100%; padding: 12px; font-weight: 900; font-size: 20px; line-height: 1.1; color: #f2ece3; }
 .crate-cover__playing { position: absolute; top: 8px; left: 8px; padding: 4px 6px; background: #c8a048; color: #1c1410; font-size: 8px; }
-.crate-browser__count { text-align: center; font-size: 10px; color: #a8977a; }
+.crate-browser__count { display: flex; justify-content: center; align-items: baseline; gap: 12px; font-size: 10px; color: #a8977a; }
 .crate-browser__info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .crate-browser__date { font-family: 'Courier New', monospace; font-weight: bold; font-size: 12px; letter-spacing: 0.2em; color: #c8a048; }
 .crate-browser__album { font-weight: 900; font-size: 26px; line-height: 1.1; overflow-wrap: anywhere; }
@@ -880,9 +917,10 @@ body {
 .crate-browser__actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0 6px; }
 
 @media (prefers-reduced-motion: reduce) {
-    .shop-bubble, .crate-cover--next, .crate-cover--prev, .crate-browser,
+    .shop-bubble, .crate-browser,
     .shop-talk, .shop-talk__box, .shop-talk__cover, .shop-guide__menu { animation: none; }
     .shop-turntable--spinning svg { animation-duration: 4s; }
+    .dig-rec, .dig-rec::after { transition: none; }
 }
 
 /* 唱片行唱盤畫面（ShopDeck）：左邊像素唱盤、右邊（手機在下方）唱片資訊與播放控制 */
