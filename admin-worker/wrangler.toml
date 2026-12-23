@@ -16,8 +16,9 @@ DATA_DIR = "public/data"
 # 辨識用的 Claude 模型，可依費用/準確度需求調整。
 CLAUDE_MODEL = "claude-sonnet-5-5"
 # 單字和例句的日文語音（Google Cloud Text-to-Speech，金鑰是 GOOGLE_TTS_KEY）。
+# 要用 Neural2：Chirp3-HD 每次產生的音高落差很大，不適合單字。
 # 換聲音或速度後，每一天都要在後台重新存檔一次，才會用新的聲音產生。
-TTS_VOICE = "ja-JP-Chirp3-HD-Aoede"
+TTS_VOICE = "ja-JP-Neural2-B"
 TTS_RATE = "0.9"
 
 # 後台登入防暴力破解：同一個 IP 每 60 秒最多試 5 次。

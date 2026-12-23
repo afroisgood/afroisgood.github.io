@@ -732,7 +732,7 @@ export const AdminPanel = () => {
                                     renderActions={(row, i) => <AdminSpeechPreview id={`vocab-${i}`} speech={speech} items={{ 單字: wordSpeech(row), 例句: exampleSpeech(row) }} />}
                                 />
                                 <p className="-mt-3 mb-5 text-zinc-500 text-[11px] leading-relaxed">
-                                    單字預設照漢字念。念錯或語調不對時，填假名讀音和日文字典上的重音數字（0、1、2…），再按試聽。
+                                    讀音填假名，念法和語調才會準。試聽後語調還是不對，再填日文字典上的重音數字（0、1、2…）。
                                 </p>
                                 <AdminRowsField
                                     title="文法" columns={GRAMMAR_COLUMNS}

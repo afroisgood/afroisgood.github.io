@@ -11,12 +11,18 @@ const BATCH = 10; // 一次請求最多產生幾段，避免超過 Cloudflare �
 const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u;
 const MORA = /.[ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ]?/gu;
 
-// 重音用日文字典的數字標法：0 是平板，n 是第 n 拍之後下降。
-// Google 的寫法是 ^ 開頭、! 標下降的位置，例如 箸[1] → ^は!し、橋[2] → ^はし!、端[0] → ^はし
-export const pronunciationOf = (reading, accent) => {
+// 單字的念法（Google 的 yomigana 標記），沒有可用的讀音就回傳空字串。
+// 只填讀音：Google 會看漢字判斷語調，大多是對的；再填重音就完全照指定的念。
+// 重音用日文字典的數字標法：0 是平板，n 是第 n 拍之後下降，寫成 ^ 開頭、! 標下降的位置，
+// 例如 箸[1] → ^は!し、橋[2] → ^はし!、端[0] → ^はし
+export const yomiganaOf = (reading, accent) => {
     const kana = reading.replace(/[\s・]/g, '');
-    if (!KANA_ONLY.test(kana)) throw badRequest('有填重音的話，讀音請只填假名');
     const number = accent.normalize('NFKC').replace(/[[\]\s]/g, ''); // ③、３、[3] 都可以
+    if (!KANA_ONLY.test(kana)) {
+        if (!number) return '';
+        throw badRequest('有填重音的話，讀音請只填假名');
+    }
+    if (!number) return kana;
     const morae = kana.match(MORA);
     if (!/^\d{1,2}$/.test(number) || Number(number) > morae.length) {
         throw badRequest(`重音請填 0 到 ${morae.length} 的數字（這個讀音有 ${morae.length} 拍）`);
@@ -25,19 +31,16 @@ export const pronunciationOf = (reading, accent) => {
     return drop === 0 ? '^' + kana : '^' + morae.slice(0, drop).join('') + '!' + morae.slice(drop).join('');
 };
 
+const escapeXml = (text) => text.replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
+
 const buildRequest = (env, { text, reading = '', accent = '' }) => {
     if (typeof text !== 'string' || !text.trim() || typeof reading !== 'string' || typeof accent !== 'string') throw badRequest('沒有可以朗讀的文字');
     if (text.length > MAX_TEXT) throw badRequest(`朗讀的文字最多 ${MAX_TEXT} 字`);
-    const input = { text };
-    if (accent.trim()) {
-        input.customPronunciations = {
-            pronunciations: [{
-                phrase: text,
-                phoneticEncoding: 'PHONETIC_ENCODING_JAPANESE_YOMIGANA',
-                pronunciation: pronunciationOf(reading, accent),
-            }],
-        };
-    }
+    const yomigana = yomiganaOf(reading, accent);
+    // 念法一定要用 SSML 的 phoneme 指定：API 另外有 customPronunciations 欄位，但 Neural2 會直接忽略，也不報錯
+    const input = yomigana
+        ? { ssml: `<speak><phoneme alphabet="yomigana" ph="${yomigana}">${escapeXml(text)}</phoneme></speak>` }
+        : { text };
     return {
         input,
         voice: { languageCode: 'ja-JP', name: env.TTS_VOICE },

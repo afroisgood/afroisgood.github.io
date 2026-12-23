@@ -5,7 +5,7 @@ const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 // 括號裡通常是翻譯或標音，不念
 const withoutNotes = (text) => text.replace(/[（(][^（()）]*[)）]/g, '').trim();
 
-// 單字念寫法本身（漢字），不念假名：只看假名分不出「橋」和「箸」，語調會不對
+// 單字念寫法本身（漢字），讀音另外附上：只看假名分不出「橋」和「箸」，語調會不對
 const wordText = (word) => withoutNotes(word) || word;
 
 // 例句：只念有假名的那幾行，另起一行的中文翻譯就會略過
