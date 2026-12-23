@@ -1,31 +1,10 @@
 // src/components/AdminLoginModal.jsx
-// 主頁的管理者登入：登入後單日頁會多出日曆原文與翻譯（只有管理者看得到）。
+// 主頁的管理者登入：登入後單日頁會多出日曆原文、翻譯、單字和文法（受邀讀者改用 ReaderCodeModal 輸入通行碼）。
 // 帳號密碼跟後台（#admin）同一組，憑證也共用。
 import { useState, useEffect } from 'react';
 import { RetroTitleBar } from './RetroTitleBar';
 import { loginAdmin } from '../utils/adminSession';
-
-const labelStyle = {
-    display: 'block',
-    fontFamily: "'Courier New', Courier, monospace",
-    fontSize: '11px',
-    fontWeight: 'bold',
-    letterSpacing: '0.15em',
-    color: '#7a5840',
-    marginBottom: '4px',
-};
-
-const inputStyle = {
-    width: '100%',
-    fontSize: '14px',
-    padding: '6px 8px',
-    marginBottom: '12px',
-    background: '#fffaf2',
-    color: '#2a1a08',
-    border: '2px solid',
-    borderColor: '#3a2808 #c8a048 #c8a048 #3a2808',
-    borderRadius: 0,
-};
+import { labelStyle, inputStyle } from '../utils/retroFormStyles';
 
 export const AdminLoginModal = ({ open, onClose }) => {
     const [username, setUsername] = useState('');
@@ -69,7 +48,7 @@ export const AdminLoginModal = ({ open, onClose }) => {
                 <RetroTitleBar title="ADMIN LOGIN" mini />
                 <form className="retro-body" style={{ padding: '16px' }} onSubmit={handleSubmit}>
                     <p className="font-tc" style={{ fontSize: '12px', color: '#7a5840', lineHeight: 1.7, marginBottom: '12px' }}>
-                        登入後可以在單日頁看到日曆原文與翻譯。
+                        登入後可以在單日頁看到日曆原文、翻譯、單字和文法。
                     </p>
                     <label style={labelStyle} htmlFor="admin-login-username">帳號</label>
                     <input

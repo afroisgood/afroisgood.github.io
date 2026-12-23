@@ -53,7 +53,8 @@ export const PageSheet = ({
     lastYear,
     setIsImmersive = noop,
     revealContent = false,
-    showContent = false,
+    privateText,
+    privateFailed = false,
     className = '',
     style,
     inert = false,
@@ -76,7 +77,8 @@ export const PageSheet = ({
                     youtubeId={youtubeId}
                     lastYear={lastYear}
                     setIsImmersive={setIsImmersive}
-                    showContent={showContent}
+                    privateText={privateText}
+                    privateFailed={privateFailed}
                 />
             ) : (
                 <ArticleSkeleton />

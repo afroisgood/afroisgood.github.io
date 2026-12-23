@@ -1,4 +1,4 @@
-// 主頁用：目前是否以管理者身分登入；憑證到期時自動變回一般讀者
+// 主頁用：管理者的登入憑證，沒登入是空字串；憑證到期時自動變回一般讀者
 import { useState, useEffect } from 'react';
 import { readStoredSession, onSessionChange } from '../utils/adminSession';
 
@@ -14,5 +14,5 @@ export const useAdminSession = () => {
         return () => clearTimeout(id);
     }, [session]);
 
-    return Boolean(session);
+    return session?.token || '';
 };

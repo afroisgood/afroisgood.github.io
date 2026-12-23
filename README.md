@@ -20,6 +20,7 @@ Daily Jazz Almanac — a retro-flavored web almanac for jazz lovers.
 - **每日分享頁** — 分享連結 `/2026/10/23/` 帶有當天封面的 LINE／Facebook 預覽，點開後回到主站那一天
 - **行動版最佳化** — 底部抽屜式日曆、迷你播放控制列
 - **後台管理介面** — 內建 Admin Panel 管理音樂資料（`#admin`）
+- **受邀讀者** — 輸入通行碼後，單日頁多出日曆原文、翻譯、單字和文法
 
 ---
 
@@ -34,6 +35,7 @@ Daily Jazz Almanac — a retro-flavored web almanac for jazz lovers.
 | 後台服務 | Cloudflare Worker（`admin-worker/`） |
 
 資料來源：`public/data/`，每年一個檔案（`2026.json`、`2027.json`…），更新日誌另存 `changelog.json`。前台看到哪一年才載入哪一年。
+不公開的內容（日曆原文、單字、文法、讀者名單）存在 Cloudflare D1，由後台服務驗證身分後才回傳。
 
 ---
 

@@ -5,6 +5,8 @@ AdminPanel（`#admin`）背後的 Cloudflare Worker，負責：
 - **帳號密碼登入**：驗證成功後發一張 12 小時有效的登入憑證。
 - **代為讀寫 `public/data/` 裡的資料（每年一個檔案）**：GitHub 金鑰只存在 Worker 裡，前端拿不到。
 - **網站流量**：前台每次開啟網站會打一次 `POST /hit`，記進 Cloudflare D1 資料庫 `jazz365-traffic`（綁定名稱 `TRAFFIC_DB`），後台「流量」分頁顯示近 30 天的瀏覽次數與不重複訪客。只存 IP + 瀏覽器資訊的雜湊值，不存原始 IP；機器人、本機測試、在該裝置登入過後台的網站主人都不算。
+- **日曆原文、單字、文法**：不公開，存在同一個 D1 資料庫的 `calendar_texts` 資料表，一天一列。後台可以讀寫；受邀讀者用通行碼唯讀，而且只拿得到已公開的日子（臺灣時間早上 7 點起算當天）。
+- **受邀讀者**：名單存在 `readers` 資料表，每人一組通行碼，後台「讀者」分頁可以新增、停用、換碼、刪除。
 - **拍照辨識**：呼叫 Claude Vision 辨識日曆照片，再去 YouTube / Spotify 搜尋串流連結。
 
 所有金鑰都放在這裡，前端完全看不到。
@@ -50,7 +52,7 @@ AdminPanel（`#admin`）背後的 Cloudflare Worker，負責：
    ```
 
    流量用的 D1 資料庫不用自己建：第一次部署時 wrangler 會自動建立 `jazz365-traffic`，
-   之後的部署會沿用同一個；資料表也會在第一筆瀏覽進來時自動建立。
+   之後的部署會沿用同一個；資料表也會在第一次用到時自動建立。
 
    部署完成後 wrangler 會印出這支 Worker 的網址，例如：
    `https://afroisgood-admin-worker.<你的子網域>.workers.dev`
@@ -71,6 +73,10 @@ AdminPanel（`#admin`）背後的 Cloudflare Worker，負責：
   登入憑證是用密碼雜湊簽的，換完之後所有裝置的舊登入會自動失效。
 - **換 GitHub 金鑰**：`npx wrangler secret put GITHUB_TOKEN` 即可，前台不用重新部署。
 
+## 不公開內容的備份
+
+`calendar_texts` 不在 git 裡，沒有修改紀錄。後台「讀者」分頁可以下載整份 JSON 備份。
+
 ## 本機測試
 
 ```bash
@@ -88,7 +94,10 @@ npm run dev
   git 紀錄裡。
 - 密碼只存 PBKDF2-SHA256 雜湊（10 萬次），Worker 本身也不知道原始密碼。
 - 同一個 IP 每分鐘最多嘗試登入 5 次（`wrangler.toml` 的 `LOGIN_LIMITER`）。
-- `/data`、`/traffic`、`/recognize` 都要帶有效的登入憑證才會放行；
+- `/data`、`/traffic`、`/recognize`、`/texts/all`、`POST /texts`、`/readers` 都要帶有效的登入憑證才會放行；
   Worker 只開放這幾個固定動作，不能拿來對 GitHub 做其他事。
-- 唯一不用登入的是 `/hit`（記一次瀏覽）：只接受 `ALLOWED_ORIGINS` 裡的正式網域，
+- 讀者通行碼是 80 位元的亂數，資料庫只存雜湊值；它跟後台登入憑證是兩套東西，
+  只能用在 `GET /texts`，打不開任何後台端點。每次讀取都會查名單，停用後立刻失效。
+- 輸入通行碼（`/reader/login`）跟後台登入共用同一個次數限制。
+- 唯一完全不用身分的是 `/hit`（記一次瀏覽）：只接受 `ALLOWED_ORIGINS` 裡的正式網域，
   同一個 IP 每分鐘最多算 30 次（`wrangler.toml` 的 `HIT_LIMITER`）。

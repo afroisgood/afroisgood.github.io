@@ -23,6 +23,9 @@ export const MobileNav = ({
     isAdmin = false,
     onAdminLogin,
     onAdminLogout,
+    readerName,
+    onReaderLogin,
+    onReaderLogout,
 }) => {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -138,15 +141,26 @@ export const MobileNav = ({
                     {/* 版權聲明 */}
                     <CopyrightFooter theme="dark" />
 
-                    {/* 管理者登入：登入後單日頁會顯示日曆原文與翻譯 */}
-                    <button
-                        type="button"
-                        onClick={() => { (isAdmin ? onAdminLogout : onAdminLogin)?.(); setDrawerOpen(false); }}
-                        className="mt-4 text-zinc-500 hover:text-amber-400 transition-colors"
+                    {/* 讀者通行碼、管理者登入：登入後單日頁會多出日曆原文、翻譯、單字和文法 */}
+                    <div
+                        className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-zinc-500"
                         style={{ fontFamily: "'Courier New', monospace", fontSize: '11px', letterSpacing: '0.12em' }}
                     >
-                        {isAdmin ? '管理者登出' : '管理者登入'}
-                    </button>
+                        <button
+                            type="button"
+                            onClick={() => { (readerName ? onReaderLogout : onReaderLogin)?.(); setDrawerOpen(false); }}
+                            className="hover:text-amber-400 transition-colors"
+                        >
+                            {readerName ? `讀者登出（${readerName}）` : '讀者通行碼'}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => { (isAdmin ? onAdminLogout : onAdminLogin)?.(); setDrawerOpen(false); }}
+                            className="hover:text-amber-400 transition-colors"
+                        >
+                            {isAdmin ? '管理者登出' : '管理者登入'}
+                        </button>
+                    </div>
                 </div>
             </div>
 

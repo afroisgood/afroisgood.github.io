@@ -18,7 +18,8 @@
 
 - `public/data/<年>.json`：每年一個檔案，一筆一天；`public/data/changelog.json`：更新日誌。
 - 後台（`#admin`）透過 `admin-worker` 寫入這些檔案，每次存檔會在 `main` 產生「Update jazz data」commit。
-- 日文原文與翻譯（`content`）只留在後台，前台不公開。
+- `public/data/` 和這個 repo 都是公開的，不能公開的東西一律不要寫進去。
+- 日曆原文與翻譯（`content`）、單字（`vocab`）、文法（`grammar`）、受邀讀者名單存在 Cloudflare D1（`admin-worker/src/texts.js`、`readers.js`），只有網站主人和輸入過通行碼的受邀讀者看得到。
 
 ## 部署
 

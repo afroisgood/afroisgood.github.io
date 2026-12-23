@@ -3,6 +3,8 @@ import { searchYouTube, searchSpotify } from './streamingSearch.js';
 import { verifyLogin, createSession, verifySession } from './auth.js';
 import { readData, writeData } from './github.js';
 import { recordHit, readTraffic } from './traffic.js';
+import { readMonthTexts, readAllTexts, saveTexts } from './texts.js';
+import { loginReader, verifyReader, listReaders, updateReaders } from './readers.js';
 
 const corsHeaders = (env, origin) => {
     const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim());
@@ -16,18 +18,37 @@ const corsHeaders = (env, origin) => {
 };
 
 const json = (body, status, headers) =>
-    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
 
-// 帳號密碼登入：同一個 IP 每分鐘最多試 5 次（wrangler.toml 的 LOGIN_LIMITER），
-// 成功後發一張 12 小時有效的登入憑證，之後所有端點都憑這張通行
+// 同一個 IP 每分鐘最多試 5 次（wrangler.toml 的 LOGIN_LIMITER），後台登入和讀者通行碼一起算
+const tooManyLogins = async (request, env) => {
+    if (!env.LOGIN_LIMITER) return false;
+    const { success } = await env.LOGIN_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+    return !success;
+};
+
+// 帳號密碼登入：成功後發一張 12 小時有效的登入憑證，之後所有後台端點都憑這張通行
 const handleLogin = async (request, env, headers) => {
-    if (env.LOGIN_LIMITER) {
-        const { success } = await env.LOGIN_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
-        if (!success) return json({ error: '嘗試次數太多，請一分鐘後再試' }, 429, headers);
-    }
+    if (await tooManyLogins(request, env)) return json({ error: '嘗試次數太多，請一分鐘後再試' }, 429, headers);
     const { username, password } = await request.json().catch(() => ({}));
     if (!(await verifyLogin(env, username, password))) return json({ error: '帳號或密碼錯誤' }, 401, headers);
     return json(await createSession(env), 200, headers);
+};
+
+// 受邀讀者輸入通行碼
+const handleReaderLogin = async (request, env, headers) => {
+    if (await tooManyLogins(request, env)) return json({ error: '嘗試次數太多，請一分鐘後再試' }, 429, headers);
+    const { code } = await request.json().catch(() => ({}));
+    const reader = await loginReader(env, code);
+    return reader ? json(reader, 200, headers) : json({ error: '通行碼不正確，或已經停用' }, 401, headers);
+};
+
+// 日曆原文、單字、文法：管理者和受邀讀者都能讀，讀者只看得到已公開的日子
+const handleMonthTexts = async (request, env, headers) => {
+    const auth = request.headers.get('Authorization');
+    const isAdmin = await verifySession(env, auth);
+    if (!isAdmin && !(await verifyReader(env, auth))) return json({ error: '通行碼已失效，請重新輸入' }, 401, headers);
+    return json(await readMonthTexts(env, new URL(request.url).searchParams.get('month'), { isAdmin }), 200, headers);
 };
 
 const recognize = async (request, env) => {
@@ -62,12 +83,16 @@ const recognize = async (request, env) => {
     };
 };
 
-// 以下端點都要先登入
+// 以下端點都要先登入後台
 const routes = {
     'POST /recognize': recognize,
     'GET /data': (request, env) => readData(env),
     'PUT /data': async (request, env) => writeData(env, await request.json()),
     'GET /traffic': (request, env) => readTraffic(env),
+    'GET /texts/all': (request, env) => readAllTexts(env),
+    'POST /texts': async (request, env) => saveTexts(env, await request.json()),
+    'GET /readers': (request, env) => listReaders(env),
+    'POST /readers': async (request, env) => updateReaders(env, await request.json()),
 };
 
 export default {
@@ -83,6 +108,8 @@ export default {
 
         try {
             if (route === 'POST /login') return await handleLogin(request, env, headers);
+            if (route === 'POST /reader/login') return await handleReaderLogin(request, env, headers);
+            if (route === 'GET /texts') return await handleMonthTexts(request, env, headers);
             // 前台開啟網站時回報一次瀏覽，不用登入；記錄失敗也不影響前台
             if (route === 'POST /hit') {
                 await recordHit(request, env, ctx).catch(err => console.error('記錄瀏覽失敗', err));

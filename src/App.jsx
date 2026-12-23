@@ -13,7 +13,10 @@ import { EditorNote } from './components/EditorNote';
 import { IconDisc, IconPlay, IconPause, IconX, IconMaximize } from './components/Icons';
 import { AdminPanel } from './components/AdminPanel';
 import { AdminLoginModal } from './components/AdminLoginModal';
+import { ReaderCodeModal } from './components/ReaderCodeModal';
 import { useAdminSession } from './hooks/useAdminSession';
+import { useReaderAccess } from './hooks/useReaderAccess';
+import { usePrivateTexts } from './hooks/usePrivateTexts';
 import { clearSession } from './utils/adminSession';
 import { MobileNav } from './components/MobileNav';
 import { RetroMenuBar } from './components/RetroMenuBar';
@@ -86,7 +89,10 @@ const MainApp = () => {
     const [showChangelog, setShowChangelog] = useState(false);
     const [showShortcuts, setShowShortcuts] = useState(false);
     const [showAdminLogin, setShowAdminLogin] = useState(false);
-    const isAdmin = useAdminSession(); // 管理者登入後，單日頁多顯示日曆原文與翻譯
+    const [showReaderLogin, setShowReaderLogin] = useState(false);
+    const adminToken = useAdminSession();
+    const isAdmin = Boolean(adminToken);
+    const { reader, login: loginReader, logout: logoutReader } = useReaderAccess();
     const [isImmersive, setIsImmersive] = useState(false);
     const [isMinimized, setIsMinimized] = useState(false);
     const [viewMode, setViewMode] = useState('day'); // 'day' 單日頁 | 'wall' 月份唱片牆 | 'shop' 唱片行
@@ -95,6 +101,13 @@ const MainApp = () => {
     const [shopDeckOpen, setShopDeckOpen] = useState(false); // 唱片行的唱盤畫面開著（播放控制在那裡，迷你播放器先藏起來）
 
     const dateKey = formatDateString(selectedDate);
+
+    // 管理者或受邀讀者登入後，單日頁多顯示日曆原文、翻譯、單字和文法
+    const { texts: privateTexts, failed: privateFailed } = usePrivateTexts(
+        isAdmin ? 'Bearer ' + adminToken : reader ? 'Reader ' + reader.code : '',
+        dateKey.slice(0, 7),
+        isAdmin ? clearSession : logoutReader,
+    );
 
     const visibleJazzData = useMemo(() => {
         const result = {};
@@ -388,6 +401,7 @@ const MainApp = () => {
     };
     const closeShortcuts = useCallback(() => setShowShortcuts(false), []);
     const closeAdminLogin = useCallback(() => setShowAdminLogin(false), []);
+    const closeReaderLogin = useCallback(() => setShowReaderLogin(false), []);
 
     const latestVersion = changelogData[0]?.version || "v1.0.0";
 
@@ -428,6 +442,9 @@ const MainApp = () => {
                 isAdmin={isAdmin}
                 onAdminLogin={() => setShowAdminLogin(true)}
                 onAdminLogout={clearSession}
+                readerName={reader?.name}
+                onReaderLogin={() => setShowReaderLogin(true)}
+                onReaderLogout={logoutReader}
             />
 
             {playerVideoId && (
@@ -508,6 +525,8 @@ const MainApp = () => {
 
             <AdminLoginModal open={showAdminLogin} onClose={closeAdminLogin} />
 
+            <ReaderCodeModal open={showReaderLogin} onClose={closeReaderLogin} onSubmit={loginReader} />
+
             <MobileNav
                 selectedDate={selectedDate}
                 currentMonth={currentMonth}
@@ -523,6 +542,9 @@ const MainApp = () => {
                 isAdmin={isAdmin}
                 onAdminLogin={() => setShowAdminLogin(true)}
                 onAdminLogout={clearSession}
+                readerName={reader?.name}
+                onReaderLogin={() => setShowReaderLogin(true)}
+                onReaderLogout={logoutReader}
             />
 
             <div className={`max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 relative ${introMode === 'skeleton' ? 'shell-enter' : ''}`}
@@ -562,7 +584,7 @@ const MainApp = () => {
                                 <ShopMode
                                     data={visibleJazzData}
                                     active={viewMode === 'shop'}
-                                    interactive={viewMode === 'shop' && !(isImmersive && !isMinimized) && !showShortcuts && !showChangelog && !showAdminLogin}
+                                    interactive={viewMode === 'shop' && !(isImmersive && !isMinimized) && !showShortcuts && !showChangelog && !showAdminLogin && !showReaderLogin}
                                     nowPlaying={isImmersive && currentData ? { ...currentData, date: dateKey } : null}
                                     isVinylSpinning={isVinylSpinning}
                                     player={player}
@@ -605,7 +627,8 @@ const MainApp = () => {
                             lastYear={lastYearOf(selectedDate)}
                             setIsImmersive={setIsImmersive}
                             revealContent={enterDirection === null}
-                            showContent={isAdmin}
+                            privateText={currentData && privateTexts[dateKey]}
+                            privateFailed={privateFailed}
                         />
 
                         {leavingSheets[0]?.direction === 'forward' && (
@@ -627,7 +650,7 @@ const MainApp = () => {
                                     ready
                                     youtubeId={getYouTubeVideoId(sheet.data?.youtube)}
                                     lastYear={lastYearOf(sheet.date)}
-                                    showContent={isAdmin}
+                                    privateText={sheet.data && privateTexts[formatDateString(sheet.date)]}
                                 />
                             );
                         })}
