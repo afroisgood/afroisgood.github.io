@@ -4,8 +4,8 @@ import { taiwanDay } from './traffic.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
-const VOCAB_FIELDS = ['word', 'reading', 'accent', 'meaning', 'example'];
-const GRAMMAR_FIELDS = ['pattern', 'explanation', 'example'];
+const VOCAB_FIELDS = ['word', 'reading', 'accent', 'meaning', 'example', 'exampleReading'];
+const GRAMMAR_FIELDS = ['pattern', 'explanation', 'example', 'exampleReading'];
 
 // 推薦在臺灣時間早上 7 點公開，往前推 7 小時的「臺灣今天」就是最新可以看的一天
 const latestVisibleDay = () => taiwanDay(Date.now() - 7 * 60 * 60 * 1000);

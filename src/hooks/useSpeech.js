@@ -91,7 +91,7 @@ export const useSpeech = (load, { browserFallback }) => {
                 await audio.play().catch(() => finish(FAILED));
             } else if (browserFallback) {
                 audio.pause();
-                current.stop = speakWithBrowser(item.text, finish);
+                current.stop = speakWithBrowser(item.kana || item.text, finish);
             } else {
                 finish(FAILED);
             }

@@ -15,9 +15,14 @@ const exampleText = (example) => {
 };
 
 export const wordSpeech = ({ word, reading = '', accent = '' }) => (word ? { text: wordText(word), reading, accent } : null);
-export const exampleSpeech = ({ example }) => (example ? { text: exampleText(example) } : null);
+// kana：有填例句假名就照假名念
+export const exampleSpeech = ({ example, exampleReading = '' }) => {
+    if (!example) return null;
+    const kana = withoutNotes(exampleReading);
+    return { text: exampleText(example), ...(kana ? { kana } : {}) };
+};
 
-// 某一天能念的所有項目：{ 'vocab-0-word': { text, reading, accent }, 'vocab-0-example': { text }, … }
+// 某一天能念的所有項目：{ 'vocab-0-word': { text, reading, accent }, 'vocab-0-example': { text, kana }, … }
 export const speechItems = ({ vocab, grammar }) => Object.fromEntries([
     ...vocab.flatMap((row, i) => [[`vocab-${i}-word`, wordSpeech(row)], [`vocab-${i}-example`, exampleSpeech(row)]]),
     ...grammar.map((row, i) => [`grammar-${i}-example`, exampleSpeech(row)]),

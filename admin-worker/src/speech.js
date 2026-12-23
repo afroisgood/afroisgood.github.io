@@ -2,6 +2,7 @@
 // 只有後台會產生（存檔、試聽），讀者按喇叭只是拿存好的音檔，所以聽幾次都不會增加費用。
 import { withPrivateDb, badRequest } from './privateDb.js';
 import { readDayText } from './texts.js';
+import { sentenceReading } from './sentenceReading.js';
 import { speechItems } from '../../src/utils/speechText.js';
 
 const ENDPOINT = 'https://texttospeech.googleapis.com/v1/text:synthesize';
@@ -33,25 +34,47 @@ export const yomiganaOf = (reading, accent) => {
 
 const escapeXml = (text) => text.replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`);
 
-const buildRequest = (env, { text, reading = '', accent = '' }) => {
-    if (typeof text !== 'string' || !text.trim() || typeof reading !== 'string' || typeof accent !== 'string') throw badRequest('沒有可以朗讀的文字');
-    if (text.length > MAX_TEXT) throw badRequest(`朗讀的文字最多 ${MAX_TEXT} 字`);
+// 念法一定要用 SSML 的 phoneme 指定：API 另外有 customPronunciations 欄位，但 Neural2 會直接忽略，也不報錯
+const phoneme = (text, yomigana) => `<phoneme alphabet="yomigana" ph="${yomigana}">${escapeXml(text)}</phoneme>`;
+
+const wordInput = ({ text, reading, accent }) => {
     const yomigana = yomiganaOf(reading, accent);
-    // 念法一定要用 SSML 的 phoneme 指定：API 另外有 customPronunciations 欄位，但 Neural2 會直接忽略，也不報錯
-    const input = yomigana
-        ? { ssml: `<speak><phoneme alphabet="yomigana" ph="${yomigana}">${escapeXml(text)}</phoneme></speak>` }
-        : { text };
-    return {
-        input,
-        voice: { languageCode: 'ja-JP', name: env.TTS_VOICE },
-        audioConfig: { audioEncoding: 'MP3', speakingRate: Number(env.TTS_RATE) || 1 },
-    };
+    return yomigana ? { ssml: `<speak>${phoneme(text, yomigana)}</speak>` } : { text };
 };
 
-// 音檔用「送給 Google 的內容」當編號：文字、重音、聲音沒變就不會重做，改了就自動變成另一段
-const keyOf = async (request) => {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(request)));
+// 例句有填假名：照假名念。跟原文對不起來時，就只把假名交給 Google
+const kanaInput = ({ text, kana }) => {
+    const parts = sentenceReading(text, kana);
+    return parts ? { ssml: `<speak>${parts.map(p => (p.reading ? phoneme(p.text, p.reading) : escapeXml(p.text))).join('')}</speak>` } : { text: kana };
+};
+
+const checkItem = ({ text, reading = '', accent = '', kana = '' }) => {
+    if (![text, reading, accent, kana].every(v => typeof v === 'string') || !text.trim()) throw badRequest('沒有可以朗讀的文字');
+    if (text.length > MAX_TEXT || kana.length > MAX_TEXT) throw badRequest(`朗讀的文字最多 ${MAX_TEXT} 字`);
+    return { text, reading, accent, kana };
+};
+
+const buildRequest = (env, input) => ({
+    input,
+    voice: { languageCode: 'ja-JP', name: env.TTS_VOICE },
+    audioConfig: { audioEncoding: 'MP3', speakingRate: Number(env.TTS_RATE) || 1 },
+});
+
+const sha256 = async (value) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
     return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+};
+
+// 音檔編號：文字、讀音、聲音沒變就不會重做，改了就自動變成另一段。
+// 例句假名用填寫的內容編號，不用轉換後的標記：斷詞資料會隨 Cloudflare 更新，編號不能跟著變
+const clipOf = async (env, rawItem) => {
+    const item = checkItem(rawItem);
+    if (!item.kana) {
+        const request = buildRequest(env, wordInput(item));
+        return { key: await sha256(request), request: () => request };
+    }
+    const { text, kana } = item;
+    return { key: await sha256(buildRequest(env, { text, kana })), request: () => buildRequest(env, kanaInput(item)) };
 };
 
 const synthesize = async (env, request) => {
@@ -78,11 +101,10 @@ const storeAudio = (env, clips) => withPrivateDb(env, (db) => {
 
 // 後台試聽：還沒存檔的內容也能聽，聽過的那段存檔時直接沿用
 export const previewSpeech = async (env, item) => {
-    const request = buildRequest(env, item ?? {});
-    const key = await keyOf(request);
+    const { key, request } = await clipOf(env, item ?? {});
     const stored = await findAudio(env, key);
     if (stored) return { audio: stored };
-    const audio = await synthesize(env, request);
+    const audio = await synthesize(env, request());
     await storeAudio(env, [{ key, audio }]);
     return { audio };
 };
@@ -95,8 +117,8 @@ export const prepareSpeech = async (env, { date }) => {
     const invalid = [];
     for (const item of Object.values(text ? speechItems(text) : {})) {
         try {
-            const request = buildRequest(env, item);
-            requests.set(await keyOf(request), request);
+            const { key, request } = await clipOf(env, item);
+            requests.set(key, request);
         } catch (err) {
             invalid.push(`「${item.text.slice(0, 12)}」${err.message}`);
         }
@@ -107,7 +129,7 @@ export const prepareSpeech = async (env, { date }) => {
     results.forEach(({ key }) => requests.delete(key));
 
     const batch = [...requests].slice(0, BATCH);
-    const made = await Promise.allSettled(batch.map(async ([key, request]) => ({ key, audio: await synthesize(env, request) })));
+    const made = await Promise.allSettled(batch.map(async ([key, request]) => ({ key, audio: await synthesize(env, request()) })));
     const clips = made.filter(r => r.status === 'fulfilled').map(r => r.value);
     if (clips.length) await storeAudio(env, clips); // 有一段失敗時，做好的還是先存起來
     const failure = made.find(r => r.status === 'rejected');
@@ -121,7 +143,7 @@ export const readSpeech = async (env, { date, id }, access) => {
     const items = text ? speechItems(text) : {};
     if (!Object.hasOwn(items, id)) return { audio: null };
     try {
-        return { audio: await findAudio(env, await keyOf(buildRequest(env, items[id]))) };
+        return { audio: await findAudio(env, (await clipOf(env, items[id])).key) };
     } catch (err) {
         if (err.status === 400) return { audio: null }; // 重音填錯，沒有音檔
         throw err;

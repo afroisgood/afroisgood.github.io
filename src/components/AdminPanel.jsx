@@ -72,11 +72,13 @@ const VOCAB_COLUMNS = [
     { key: 'meaning', label: '意思', placeholder: '意思' },
     { key: 'accent', label: '重音', placeholder: '重音數字（選填），例：0' },
     { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
+    { key: 'exampleReading', label: '例句假名', placeholder: '例句假名（選填，朗讀時照這行念；讀者看不到這行）', wide: true },
 ];
 const GRAMMAR_COLUMNS = [
     { key: 'pattern', label: '句型', placeholder: '句型，例：〜でさえ', wide: true },
     { key: 'explanation', label: '說明', placeholder: '說明', wide: true, multiline: true },
     { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
+    { key: 'exampleReading', label: '例句假名', placeholder: '例句假名（選填，朗讀時照這行念；讀者看不到這行）', wide: true },
 ];
 
 // 前端更新了但 Worker 還沒重新部署時，新的端點會回 Not found
