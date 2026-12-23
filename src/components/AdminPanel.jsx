@@ -65,14 +65,14 @@ const withoutContent = (entry) => { const copy = { ...entry }; delete copy.conte
 
 const VOCAB_COLUMNS = [
     { key: 'word', label: '單字', placeholder: '單字，例：舶来' },
-    { key: 'reading', label: '讀音', placeholder: '讀音，例：はくらい' },
+    { key: 'reading', label: '讀音', placeholder: '讀音（假名），例：はくらい' },
     { key: 'meaning', label: '意思', placeholder: '意思', wide: true },
-    { key: 'example', label: '例句', placeholder: '例句（選填）', wide: true },
+    { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
 ];
 const GRAMMAR_COLUMNS = [
     { key: 'pattern', label: '句型', placeholder: '句型，例：〜でさえ', wide: true },
     { key: 'explanation', label: '說明', placeholder: '說明', wide: true, multiline: true },
-    { key: 'example', label: '例句', placeholder: '例句（選填）', wide: true },
+    { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
 ];
 
 const EMPTY_CL = { version: '', date: '', content: '' };
