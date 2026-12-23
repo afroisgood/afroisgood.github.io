@@ -4,7 +4,7 @@ import { taiwanDay } from './traffic.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
-const VOCAB_FIELDS = ['word', 'reading', 'meaning', 'example'];
+const VOCAB_FIELDS = ['word', 'reading', 'accent', 'meaning', 'example'];
 const GRAMMAR_FIELDS = ['pattern', 'explanation', 'example'];
 
 // 推薦在臺灣時間早上 7 點公開，往前推 7 小時的「臺灣今天」就是最新可以看的一天
@@ -15,11 +15,13 @@ const cleanRows = (rows, fields) => (Array.isArray(rows) ? rows : [])
     .map(row => Object.fromEntries(fields.map(f => [f, typeof row?.[f] === 'string' ? row[f].trim() : ''])))
     .filter(row => Object.values(row).some(Boolean));
 
-const toTexts = (rows) => Object.fromEntries(rows.map(r => [r.date, {
-    content: r.content,
-    vocab: JSON.parse(r.vocab),
-    grammar: JSON.parse(r.grammar),
-}]));
+// 讀出來也過一次 cleanRows：後來才新增的欄位，舊資料會補成空字串
+const toText = (row) => ({
+    content: row.content,
+    vocab: cleanRows(JSON.parse(row.vocab), VOCAB_FIELDS),
+    grammar: cleanRows(JSON.parse(row.grammar), GRAMMAR_FIELDS),
+});
+const toTexts = (rows) => Object.fromEntries(rows.map(r => [r.date, toText(r)]));
 
 // 某個月的內容：{ texts: { '2026-12-23': { content, vocab, grammar } } }
 // 讀者看不到還沒公開的日子，在這裡就擋掉，不靠前端隱藏
@@ -31,6 +33,16 @@ export const readMonthTexts = (env, month, { isAdmin }) => {
             .bind(month + '-01', month + '-31', isAdmin ? '9999-12-31' : latestVisibleDay())
             .all();
         return { texts: toTexts(results) };
+    });
+};
+
+// 某一天的內容；沒有資料，或讀者還不能看，都回傳 null
+export const readDayText = (env, date, { isAdmin }) => {
+    if (!DATE.test(date || '')) throw badRequest('日期格式需為 YYYY-MM-DD');
+    if (!isAdmin && date > latestVisibleDay()) return null;
+    return withPrivateDb(env, async (db) => {
+        const row = await db.prepare('SELECT content, vocab, grammar FROM calendar_texts WHERE date = ?1').bind(date).first();
+        return row && toText(row);
     });
 };
 

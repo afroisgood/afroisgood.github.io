@@ -6,6 +6,7 @@ AdminPanel（`#admin`）背後的 Cloudflare Worker，負責：
 - **代為讀寫 `public/data/` 裡的資料（每年一個檔案）**：GitHub 金鑰只存在 Worker 裡，前端拿不到。
 - **網站流量**：前台每次開啟網站會打一次 `POST /hit`，記進 Cloudflare D1 資料庫 `jazz365-traffic`（綁定名稱 `TRAFFIC_DB`），後台「流量」分頁顯示近 30 天的瀏覽次數與不重複訪客。只存 IP + 瀏覽器資訊的雜湊值，不存原始 IP；機器人、本機測試、在該裝置登入過後台的網站主人都不算。
 - **日曆原文、單字、文法**：不公開，存在同一個 D1 資料庫的 `calendar_texts` 資料表，一天一列。後台可以讀寫；受邀讀者登入後唯讀，而且只拿得到已公開的日子（臺灣時間早上 7 點起算當天）。
+- **單字和例句的日文語音**：存檔時用 Google Cloud Text-to-Speech 產生，存在 `speech_audio` 資料表。只有後台的存檔和試聽會呼叫 Google；讀者按喇叭只拿存好的音檔，不會增加費用。
 - **受邀讀者**：帳號存在 `reader_accounts` 資料表。後台「讀者」分頁可以建立帳號（自己訂初始密碼）、重設密碼、停用、刪除；讀者登入後可以換成自己的密碼。讀者跟管理者用同一個 `POST /login`，登入一次 90 天有效。
 - **拍照辨識**：呼叫 Claude Vision 辨識日曆照片，再去 YouTube / Spotify 搜尋串流連結。
 
@@ -45,6 +46,13 @@ AdminPanel（`#admin`）背後的 Cloudflare Worker，負責：
    npx wrangler secret put SPOTIFY_CLIENT_SECRET
    ```
 
+   日文語音用的金鑰（Google Cloud 專案要先啟用 Cloud Text-to-Speech API；
+   金鑰的「API 限制」只勾這一個 API）：
+
+   ```bash
+   npx wrangler secret put GOOGLE_TTS_KEY
+   ```
+
 3. 部署：
 
    ```bash
@@ -73,9 +81,18 @@ AdminPanel（`#admin`）背後的 Cloudflare Worker，負責：
   登入憑證是用密碼雜湊簽的，換完之後所有裝置的舊登入會自動失效。
 - **換 GitHub 金鑰**：`npx wrangler secret put GITHUB_TOKEN` 即可，前台不用重新部署。
 
+## 日文語音
+
+- 聲音和速度是 `wrangler.toml` 的 `TTS_VOICE`、`TTS_RATE`。改了之後，已經有語音的日子要在後台重新存檔一次，
+  才會用新的聲音產生；還沒重存的日子，讀者會先聽到裝置內建的語音。
+- 單字預設照漢字念。填了重音數字就改用假名讀音加重音，數字是日文字典的標法：
+  0 是平板，1 是第一拍之後下降，以此類推。
+- 沒有音檔時（還沒產生、Google 出錯），讀者的喇叭會改用裝置內建的日文語音。
+
 ## 不公開內容的備份
 
 `calendar_texts` 不在 git 裡，沒有修改紀錄。後台「讀者」分頁可以下載整份 JSON 備份。
+語音不在備份裡，重新存檔就會再產生。
 
 ## 本機測試
 
@@ -94,10 +111,10 @@ npm run dev
   git 紀錄裡。
 - 密碼只存 PBKDF2-SHA256 雜湊（10 萬次），Worker 本身也不知道原始密碼。
 - 同一個 IP 每分鐘最多嘗試登入 5 次（`wrangler.toml` 的 `LOGIN_LIMITER`）。
-- `/data`、`/traffic`、`/recognize`、`/texts/all`、`POST /texts`、`/readers` 都要帶有效的登入憑證才會放行；
+- `/data`、`/traffic`、`/recognize`、`/texts/all`、`POST /texts`、`/speech/preview`、`/speech/prepare`、`/readers` 都要帶有效的登入憑證才會放行；
   Worker 只開放這幾個固定動作，不能拿來對 GitHub 做其他事。
 - 讀者的密碼同樣只存雜湊值，換成自己的密碼之後連網站主人也看不到。讀者的憑證只能用在
-  `GET /texts` 和改自己的密碼（`/reader/password`），打不開任何後台端點。
+  `GET /texts`、`GET /speech` 和改自己的密碼（`/reader/password`），打不開任何後台端點。
 - 每次讀取都會查一次讀者帳號，停用後立刻失效；憑證用密碼雜湊簽章，改密碼或重設後，舊的登入全部失效。
 - 唯一完全不用身分的是 `/hit`（記一次瀏覽）：只接受 `ALLOWED_ORIGINS` 裡的正式網域，
   同一個 IP 每分鐘最多算 30 次（`wrangler.toml` 的 `HIT_LIMITER`）。

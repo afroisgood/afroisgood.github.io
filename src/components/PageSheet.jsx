@@ -55,6 +55,7 @@ export const PageSheet = ({
     revealContent = false,
     privateText,
     privateFailed = false,
+    privateToken,
     className = '',
     style,
     inert = false,
@@ -79,6 +80,7 @@ export const PageSheet = ({
                     setIsImmersive={setIsImmersive}
                     privateText={privateText}
                     privateFailed={privateFailed}
+                    privateToken={privateToken}
                 />
             ) : (
                 <ArticleSkeleton />

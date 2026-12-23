@@ -4,6 +4,9 @@ import { IconDisc } from './Icons';
 import { AdminEntryCalendar } from './AdminEntryCalendar';
 import { AdminRowsField } from './AdminRowsField';
 import { AdminReaders } from './AdminReaders';
+import { AdminSpeechPreview } from './AdminSpeechPreview';
+import { useSpeech } from '../hooks/useSpeech';
+import { speechItems, wordSpeech, exampleSpeech } from '../utils/speechText';
 import { MOOD_OPTIONS, DEFAULT_MOOD_COLOR } from '../utils/moodColors';
 import { ADMIN_WORKER_URL, readStoredSession, clearSession, loginAdmin } from '../utils/adminSession';
 import { inputCls } from '../utils/adminStyles';
@@ -66,7 +69,8 @@ const withoutContent = (entry) => { const copy = { ...entry }; delete copy.conte
 const VOCAB_COLUMNS = [
     { key: 'word', label: '單字', placeholder: '單字，例：舶来' },
     { key: 'reading', label: '讀音', placeholder: '讀音（假名），例：はくらい' },
-    { key: 'meaning', label: '意思', placeholder: '意思', wide: true },
+    { key: 'meaning', label: '意思', placeholder: '意思' },
+    { key: 'accent', label: '重音', placeholder: '重音數字（選填），例：0' },
     { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
 ];
 const GRAMMAR_COLUMNS = [
@@ -74,6 +78,11 @@ const GRAMMAR_COLUMNS = [
     { key: 'explanation', label: '說明', placeholder: '說明', wide: true, multiline: true },
     { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
 ];
+
+// 前端更新了但 Worker 還沒重新部署時，新的端點會回 Not found
+const explainOldWorker = (err) => (err.message === 'Not found' ? new Error('後台服務還是舊版，請先在 admin-worker 資料夾執行 npm run deploy') : err);
+
+const SAVED = '儲存成功！網站約 2 分鐘後自動更新。';
 
 const EMPTY_CL = { version: '', date: '', content: '' };
 
@@ -184,10 +193,7 @@ export const AdminPanel = () => {
         try {
             const [{ files }, { texts: storedTexts }] = await Promise.all([
                 workerFetch('/data', { token }),
-                workerFetch('/texts/all', { token }).catch(err => {
-                    // 舊版 Worker 還沒有這個端點
-                    throw err.message === 'Not found' ? new Error('後台服務還是舊版，請先在 admin-worker 資料夾執行 npm run deploy') : err;
-                }),
+                workerFetch('/texts/all', { token }).catch(err => { throw explainOldWorker(err); }),
             ]);
             const { changelog: clFile, ...yearFiles } = files;
             setFileShas(Object.fromEntries(Object.entries(files).map(([name, f]) => [name, f.sha])));
@@ -222,7 +228,7 @@ export const AdminPanel = () => {
         setMessage('');
         setError('');
         try {
-            setMessage((await write()) || '儲存成功！網站約 2 分鐘後自動更新。');
+            setMessage((await write()) || SAVED);
             setSelectedEntry(null);
             setForm(EMPTY_FORM);
             setRecognizedFields([]);
@@ -254,6 +260,26 @@ export const AdminPanel = () => {
         });
     };
 
+    // 存檔後把這天缺的語音產生好；語音失敗不影響存檔，只在完成訊息後面說明
+    const prepareSpeech = async (date, text) => {
+        if (Object.keys(speechItems(text)).length === 0) return '';
+        try {
+            let result;
+            do {
+                result = await workerFetch('/speech/prepare', { method: 'POST', body: { date } });
+            } while (result.remaining > 0);
+            return result.invalid.length ? `但有語音沒有產生：${result.invalid.join('；')}` : '語音已準備好。';
+        } catch (err) {
+            return `但語音沒有產生：${explainOldWorker(err).message}`;
+        }
+    };
+
+    // 試聽：直接用表單裡的內容，還沒存檔也能聽
+    const speech = useSpeech(async (id, item) => {
+        const { audio } = await workerFetch('/speech/preview', { method: 'POST', body: item }).catch(err => { throw explainOldWorker(err); });
+        return audio;
+    }, { browserFallback: false });
+
     const saveChangelog = (newChangelog) => save(async () => {
         const sorted = [...newChangelog].sort(byDateDesc);
         await saveFile('changelog', sorted);
@@ -281,7 +307,8 @@ export const AdminPanel = () => {
                 await writeEntries([...entries.filter(e => e.date !== form.date && e.date !== oldDate), entry], form.date, oldDate);
             }
             if (oldDate && texts[oldDate]) await writeTexts({ deletes: [oldDate] });
-            return entryChanged ? '' : textChanged ? '儲存成功！日曆原文、單字和文法立刻生效。' : '內容沒有變動。';
+            const saved = entryChanged ? SAVED : textChanged ? '儲存成功！日曆原文、單字和文法立刻生效。' : '內容沒有變動。';
+            return saved + await prepareSpeech(form.date, text);
         });
     };
 
@@ -699,8 +726,19 @@ export const AdminPanel = () => {
                                 <Field label="日曆原文與翻譯" cls="mb-5" flagged={recognizedFields.includes('content')}>
                                     <textarea value={form.content} onChange={setField('content')} rows={8} placeholder="日文原文，空一行後接中文翻譯" className={inputCls + ' resize-y'} />
                                 </Field>
-                                <AdminRowsField title="單字" columns={VOCAB_COLUMNS} rows={form.vocab} onChange={vocab => setForm(prev => ({ ...prev, vocab }))} />
-                                <AdminRowsField title="文法" columns={GRAMMAR_COLUMNS} rows={form.grammar} onChange={grammar => setForm(prev => ({ ...prev, grammar }))} />
+                                <AdminRowsField
+                                    title="單字" columns={VOCAB_COLUMNS}
+                                    rows={form.vocab} onChange={vocab => setForm(prev => ({ ...prev, vocab }))}
+                                    renderActions={(row, i) => <AdminSpeechPreview id={`vocab-${i}`} speech={speech} items={{ 單字: wordSpeech(row), 例句: exampleSpeech(row) }} />}
+                                />
+                                <p className="-mt-3 mb-5 text-zinc-500 text-[11px] leading-relaxed">
+                                    單字預設照漢字念。念錯或語調不對時，填假名讀音和日文字典上的重音數字（0、1、2…），再按試聽。
+                                </p>
+                                <AdminRowsField
+                                    title="文法" columns={GRAMMAR_COLUMNS}
+                                    rows={form.grammar} onChange={grammar => setForm(prev => ({ ...prev, grammar }))}
+                                    renderActions={(row, i) => <AdminSpeechPreview id={`grammar-${i}`} speech={speech} items={{ 例句: exampleSpeech(row) }} />}
+                                />
                             </div>
 
                             <button type="submit" disabled={isSaving} className="w-full bg-amber-500 text-zinc-950 font-black text-[11px] tracking-[0.2em] uppercase py-4 rounded-sm hover:bg-amber-400 transition-colors disabled:opacity-50">

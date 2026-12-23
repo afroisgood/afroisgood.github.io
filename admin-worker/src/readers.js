@@ -1,5 +1,5 @@
 // 受邀讀者的帳號：由網站主人在後台建立並給初始密碼，讀者登入後可以改成自己的。
-// 讀者的登入憑證只能拿來讀 GET /texts 和改自己的密碼；每次使用都會查一次帳號，停用後立刻失效。
+// 讀者的登入憑證只能拿來讀 GET /texts、GET /speech 和改自己的密碼；每次使用都會查一次帳號，停用後立刻失效。
 import { withPrivateDb, badRequest } from './privateDb.js';
 import { hashPassword, signToken, openToken, peekToken, bearerToken } from './auth.js';
 

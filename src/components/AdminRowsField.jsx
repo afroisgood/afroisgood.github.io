@@ -2,8 +2,8 @@
 // 後台的多列欄位（單字、文法）：一列一張卡片，可以逐列新增、移除；整列空白的存檔時會自動略過
 import { inputCls } from '../utils/adminStyles';
 
-// columns：[{ key, label, placeholder, wide, multiline }]
-export const AdminRowsField = ({ title, rows, columns, onChange }) => {
+// columns：[{ key, label, placeholder, wide, multiline }]；renderActions(列, 第幾列)：放在「移除這列」旁邊的按鈕
+export const AdminRowsField = ({ title, rows, columns, onChange, renderActions }) => {
     const emptyRow = Object.fromEntries(columns.map(c => [c.key, '']));
     const update = (index, key, value) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
 
@@ -22,7 +22,7 @@ export const AdminRowsField = ({ title, rows, columns, onChange }) => {
                                     key={key}
                                     {...(multiline ? { rows: 2 } : { type: 'text' })}
                                     aria-label={`${title}第 ${i + 1} 列：${label}`}
-                                    value={row[key]}
+                                    value={row[key] ?? ''}
                                     onChange={e => update(i, key, e.target.value)}
                                     placeholder={placeholder}
                                     className={inputCls + (wide ? ' col-span-2' : '') + (multiline ? ' resize-y' : '')}
@@ -30,13 +30,16 @@ export const AdminRowsField = ({ title, rows, columns, onChange }) => {
                             );
                         })}
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => onChange(rows.filter((_, j) => j !== i))}
-                        className="mt-2 text-zinc-500 hover:text-red-400 text-[11px] transition-colors"
-                    >
-                        移除這列
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                        {renderActions?.(row, i)}
+                        <button
+                            type="button"
+                            onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                            className="ml-auto text-zinc-500 hover:text-red-400 text-[11px] transition-colors"
+                        >
+                            移除這列
+                        </button>
+                    </div>
                 </div>
             ))}
             <button

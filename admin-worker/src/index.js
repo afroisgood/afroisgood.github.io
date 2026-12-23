@@ -4,6 +4,7 @@ import { isAdminUsername, verifyPassword, createSession, verifySession } from '.
 import { readData, writeData } from './github.js';
 import { recordHit, readTraffic } from './traffic.js';
 import { readMonthTexts, readAllTexts, saveTexts } from './texts.js';
+import { previewSpeech, prepareSpeech, readSpeech } from './speech.js';
 import { findReader, createReaderSession, verifyReader, changeReaderPassword, listReaders, updateReaders } from './readers.js';
 
 const corsHeaders = (env, origin) => {
@@ -21,7 +22,7 @@ const json = (body, status, headers) =>
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
 
 // 帳號密碼登入，管理者和受邀讀者共用：同一個 IP 每分鐘最多試 5 次（wrangler.toml 的 LOGIN_LIMITER）。
-// 管理者的憑證 12 小時有效，可以用所有後台端點；讀者的 90 天有效，只能讀日曆原文和改自己的密碼
+// 管理者的憑證 12 小時有效，可以用所有後台端點；讀者的 90 天有效，只能讀日曆原文、聽語音和改自己的密碼
 const handleLogin = async (request, env, headers) => {
     if (env.LOGIN_LIMITER) {
         const { success } = await env.LOGIN_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
@@ -50,12 +51,20 @@ const handleChangePassword = async (request, env, headers) => {
     return json(await changeReaderPassword(env, session, await request.json().catch(() => ({}))), 200, headers);
 };
 
-// 日曆原文、單字、文法：管理者和受邀讀者都能讀，讀者只看得到已公開的日子
-const handleMonthTexts = async (request, env, headers) => {
+// 管理者和受邀讀者都能讀，讀者只看得到已公開的日子
+const memberRoutes = {
+    // 日曆原文、單字、文法
+    'GET /texts': (env, query, access) => readMonthTexts(env, query.month, access),
+    // 單字和例句的語音
+    'GET /speech': (env, query, access) => readSpeech(env, query, access),
+};
+
+const handleMember = async (route, request, env, headers) => {
     const auth = request.headers.get('Authorization');
     const isAdmin = await verifySession(env, auth);
     if (!isAdmin && !(await verifyReader(env, auth))) return readerExpired(headers);
-    return json(await readMonthTexts(env, new URL(request.url).searchParams.get('month'), { isAdmin }), 200, headers);
+    const query = Object.fromEntries(new URL(request.url).searchParams);
+    return json(await memberRoutes[route](env, query, { isAdmin }), 200, headers);
 };
 
 const recognize = async (request, env) => {
@@ -98,6 +107,8 @@ const routes = {
     'GET /traffic': (request, env) => readTraffic(env),
     'GET /texts/all': (request, env) => readAllTexts(env),
     'POST /texts': async (request, env) => saveTexts(env, await request.json()),
+    'POST /speech/preview': async (request, env) => previewSpeech(env, await request.json()),
+    'POST /speech/prepare': async (request, env) => prepareSpeech(env, await request.json()),
     'GET /readers': (request, env) => listReaders(env),
     'POST /readers': async (request, env) => updateReaders(env, await request.json()),
 };
@@ -116,7 +127,7 @@ export default {
         try {
             if (route === 'POST /login') return await handleLogin(request, env, headers);
             if (route === 'POST /reader/password') return await handleChangePassword(request, env, headers);
-            if (route === 'GET /texts') return await handleMonthTexts(request, env, headers);
+            if (memberRoutes[route]) return await handleMember(route, request, env, headers);
             // 前台開啟網站時回報一次瀏覽，不用登入；記錄失敗也不影響前台
             if (route === 'POST /hit') {
                 await recordHit(request, env, ctx).catch(err => console.error('記錄瀏覽失敗', err));

@@ -19,6 +19,7 @@ export const DailyArticle = ({
     setIsImmersive,
     privateText,           // 日曆原文、單字、文法：管理者或受邀讀者登入後才有
     privateFailed = false, // 已登入但讀取失敗
+    privateToken = '',     // 聽單字和例句的語音要用的登入憑證
     className = '',
 }) => {
     const [isCopied, setIsCopied] = useState(false);
@@ -283,7 +284,7 @@ export const DailyArticle = ({
                         <span className="ml-2 normal-case tracking-normal font-tc text-[#9a4a10]">（僅受邀讀者可見）</span>
                     </h3>
                     {privateText.content.trim() && <ArticleBody content={privateText.content} noteIdPrefix={dateKey} />}
-                    <StudyNotes vocab={privateText.vocab} grammar={privateText.grammar} />
+                    <StudyNotes vocab={privateText.vocab} grammar={privateText.grammar} date={dateKey} token={privateToken} />
                 </section>
             )}
             {!privateText && privateFailed && (

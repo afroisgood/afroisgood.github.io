@@ -1,16 +1,24 @@
-// 決定日文朗讀要念什麼
+// 決定日文朗讀要念什麼。網站和 admin-worker（產生雲端語音）共用，兩邊才會對得起來
 
 const KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
-const KANA_ONLY = /^[\p{Script=Hiragana}\p{Script=Katakana}ー・\s]+$/u;
 
 // 括號裡通常是翻譯或標音，不念
 const withoutNotes = (text) => text.replace(/[（(][^（()）]*[)）]/g, '').trim();
 
-// 單字：有填假名讀音就念讀音，漢字才不會念錯；讀音欄寫的是羅馬拼音或帶了其他符號時改念單字本身
-export const wordSpeech = (word, reading) => (KANA_ONLY.test(reading) ? reading.trim() : withoutNotes(word) || word);
+// 單字念寫法本身（漢字），不念假名：只看假名分不出「橋」和「箸」，語調會不對
+const wordText = (word) => withoutNotes(word) || word;
 
 // 例句：只念有假名的那幾行，另起一行的中文翻譯就會略過
-export const exampleSpeech = (example) => {
+const exampleText = (example) => {
     const lines = withoutNotes(example).split('\n').filter(line => KANA.test(line));
     return lines.join('\n') || example;
 };
+
+export const wordSpeech = ({ word, reading = '', accent = '' }) => (word ? { text: wordText(word), reading, accent } : null);
+export const exampleSpeech = ({ example }) => (example ? { text: exampleText(example) } : null);
+
+// 某一天能念的所有項目：{ 'vocab-0-word': { text, reading, accent }, 'vocab-0-example': { text }, … }
+export const speechItems = ({ vocab, grammar }) => Object.fromEntries([
+    ...vocab.flatMap((row, i) => [[`vocab-${i}-word`, wordSpeech(row)], [`vocab-${i}-example`, exampleSpeech(row)]]),
+    ...grammar.map((row, i) => [`grammar-${i}-example`, exampleSpeech(row)]),
+].filter(([, item]) => item));

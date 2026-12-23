@@ -1,6 +1,7 @@
 // 不公開的資料放在 D1，不寫進 GitHub（repo 和網站上的檔案任何人都抓得到）：
 //   calendar_texts：日曆原文與翻譯、單字、文法，一天一列
 //   reader_accounts：受邀讀者的帳號，密碼只存雜湊值
+//   speech_audio：單字和例句的日文語音（base64 的 MP3），可以重新產生，不用備份
 // 跟流量共用同一個資料庫，所以綁定名稱是 TRAFFIC_DB
 
 const TABLES = [
@@ -17,6 +18,11 @@ const TABLES = [
         password_hash TEXT NOT NULL,
         initial_password INTEGER NOT NULL DEFAULT 1,
         disabled INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS speech_audio (
+        key TEXT PRIMARY KEY,
+        audio TEXT NOT NULL,
         created_at TEXT NOT NULL
     )`,
 ];

@@ -103,8 +103,9 @@ const MainApp = () => {
     const dateKey = formatDateString(selectedDate);
 
     // 管理者或受邀讀者登入後，單日頁多顯示日曆原文、翻譯、單字和文法
+    const privateToken = adminToken || reader?.token || '';
     const { texts: privateTexts, failed: privateFailed } = usePrivateTexts(
-        adminToken || reader?.token || '',
+        privateToken,
         dateKey.slice(0, 7),
         isAdmin ? clearSession : logoutReader,
     );
@@ -646,6 +647,7 @@ const MainApp = () => {
                             revealContent={enterDirection === null}
                             privateText={currentData && privateTexts[dateKey]}
                             privateFailed={privateFailed}
+                            privateToken={privateToken}
                         />
 
                         {leavingSheets[0]?.direction === 'forward' && (
