@@ -2,8 +2,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { IconDisc } from './Icons';
 import { AdminEntryCalendar } from './AdminEntryCalendar';
+import { AdminRowsField } from './AdminRowsField';
+import { AdminReaders } from './AdminReaders';
 import { MOOD_OPTIONS, DEFAULT_MOOD_COLOR } from '../utils/moodColors';
 import { ADMIN_WORKER_URL, readStoredSession, clearSession, loginAdmin } from '../utils/adminSession';
+import { inputCls } from '../utils/adminStyles';
 
 // 後台服務網址（admin-worker）：登入、讀寫資料、流量、拍照辨識都經過它，
 // GitHub 金鑰只存在 Worker 裡。部署後填進 .env.local 與 GitHub repo 變數 VITE_ADMIN_WORKER_URL
@@ -48,12 +51,31 @@ const searchAppleMusic = async (artist, album) => {
 const EMPTY_ENTRY = {
     date: '', artist: '', album: '', youtube: '',
     spotify: '', appleMusic: '', other: '', imageUrl: '',
-    content: '', editorNote: '', albumNotes: '', mood: '',
+    editorNote: '', albumNotes: '', mood: '',
 };
 
-const EMPTY_CL = { version: '', date: '', content: '' };
+// 不公開的欄位：存在 admin-worker 的 D1，不寫進 public/data（那裡的檔案任何人都抓得到）
+const EMPTY_TEXT = { content: '', vocab: [], grammar: [] };
+const EMPTY_FORM = { ...EMPTY_ENTRY, ...EMPTY_TEXT };
+const splitForm = ({ content, vocab, grammar, ...entry }) => ({ entry, text: { content, vocab, grammar } });
 
-const inputCls = 'w-full bg-zinc-800 border border-zinc-700 text-white text-sm px-3 py-2.5 rounded-sm font-tc focus:outline-none focus:border-amber-500 placeholder:text-zinc-600';
+// 舊資料的日曆原文還留在公開檔案裡，按「搬移」後就不會再有
+const hasLegacyContent = (entry) => 'content' in entry;
+const withoutContent = (entry) => { const copy = { ...entry }; delete copy.content; return copy; };
+
+const VOCAB_COLUMNS = [
+    { key: 'word', label: '單字', placeholder: '單字，例：舶来' },
+    { key: 'reading', label: '讀音', placeholder: '讀音，例：はくらい' },
+    { key: 'meaning', label: '意思', placeholder: '意思', wide: true },
+    { key: 'example', label: '例句', placeholder: '例句（選填）', wide: true },
+];
+const GRAMMAR_COLUMNS = [
+    { key: 'pattern', label: '句型', placeholder: '句型，例：〜でさえ', wide: true },
+    { key: 'explanation', label: '說明', placeholder: '說明', wide: true, multiline: true },
+    { key: 'example', label: '例句', placeholder: '例句（選填）', wide: true },
+];
+
+const EMPTY_CL = { version: '', date: '', content: '' };
 
 const Field = ({ label, children, cls, flagged }) => (
     <div className={cls}>
@@ -75,9 +97,10 @@ export const AdminPanel = () => {
     const [password, setPassword]         = useState('');
     const [isLoggedIn, setIsLoggedIn]     = useState(false);
     const [entries, setEntries]           = useState([]);
+    const [texts, setTexts]               = useState({}); // { '2026-12-23': { content, vocab, grammar } }
     const [changelog, setChangelog]       = useState([]);
     const [fileShas, setFileShas]         = useState({}); // { '2026': sha, changelog: sha }
-    const [activeTab, setActiveTab]       = useState('entries');   // 'entries' | 'changelog' | 'traffic'
+    const [activeTab, setActiveTab]       = useState('entries');   // 'entries' | 'changelog' | 'traffic' | 'readers'
 
     // Traffic state
     const [traffic, setTraffic]           = useState(null);
@@ -86,7 +109,7 @@ export const AdminPanel = () => {
 
     // Jazz entry state
     const [selectedEntry, setSelectedEntry] = useState(null);
-    const [form, setForm]                   = useState(EMPTY_ENTRY);
+    const [form, setForm]                   = useState(EMPTY_FORM);
     const [calMonth, setCalMonth]           = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
     const [entrySearch, setEntrySearch]     = useState('');
 
@@ -111,6 +134,7 @@ export const AdminPanel = () => {
         setIsLoggedIn(false);
         setPassword('');
         setEntries([]);
+        setTexts({});
         setChangelog([]);
         setTraffic(null);
         setError(reason);
@@ -158,10 +182,17 @@ export const AdminPanel = () => {
         setIsLoading(true);
         setError('');
         try {
-            const { files } = await workerFetch('/data', { token });
+            const [{ files }, { texts: storedTexts }] = await Promise.all([
+                workerFetch('/data', { token }),
+                workerFetch('/texts/all', { token }).catch(err => {
+                    // 舊版 Worker 還沒有這個端點
+                    throw err.message === 'Not found' ? new Error('後台服務還是舊版，請先在 admin-worker 資料夾執行 npm run deploy') : err;
+                }),
+            ]);
             const { changelog: clFile, ...yearFiles } = files;
             setFileShas(Object.fromEntries(Object.entries(files).map(([name, f]) => [name, f.sha])));
             setEntries(Object.values(yearFiles).flatMap(f => decodeFile(f.content)).sort(byDateAsc));
+            setTexts(storedTexts);
             setChangelog(clFile ? decodeFile(clFile.content).sort(byDateDesc) : []);
             setIsLoggedIn(true);
         } catch (e) {
@@ -185,15 +216,15 @@ export const AdminPanel = () => {
         setFileShas(prev => ({ ...prev, [file]: json.sha }));
     };
 
+    // write 可以回傳自己的完成訊息
     const save = async (write) => {
         setIsSaving(true);
         setMessage('');
         setError('');
         try {
-            await write();
-            setMessage('儲存成功！網站約 2 分鐘後自動更新。');
+            setMessage((await write()) || '儲存成功！網站約 2 分鐘後自動更新。');
             setSelectedEntry(null);
-            setForm(EMPTY_ENTRY);
+            setForm(EMPTY_FORM);
             setRecognizedFields([]);
             setSelectedCl(null);
             setClForm(EMPTY_CL);
@@ -204,14 +235,24 @@ export const AdminPanel = () => {
     };
 
     // dates：這次動到的日期；改日期改到別年時，新舊兩年的檔案都要寫（先寫新的，萬一第二個失敗只會多一筆，不會少）
-    const saveEntries = (newEntries, ...dates) => save(async () => {
+    const writeEntries = async (newEntries, ...dates) => {
         const sorted = [...newEntries].sort(byDateAsc);
         const years = [...new Set(dates.filter(Boolean).map(d => d.slice(0, 4)))];
         for (const year of years) {
             await saveFile(year, sorted.filter(e => e.date.startsWith(year + '-')));
         }
         setEntries(sorted);
-    });
+    };
+
+    // 日曆原文、單字、文法寫進 D1：{ upserts: [{ date, content, vocab, grammar }], deletes: [date] }
+    const writeTexts = async (changes) => {
+        const { texts: saved, deleted } = await workerFetch('/texts', { method: 'POST', body: changes });
+        setTexts(prev => {
+            const next = { ...prev };
+            deleted.forEach(date => delete next[date]);
+            return { ...next, ...saved };
+        });
+    };
 
     const saveChangelog = (newChangelog) => save(async () => {
         const sorted = [...newChangelog].sort(byDateDesc);
@@ -227,21 +268,53 @@ export const AdminPanel = () => {
         // 編輯時把日期改掉：原本那天的資料要一起移走，不然會留下一份複本
         const oldDate = selectedEntry && selectedEntry.date !== form.date ? selectedEntry.date : null;
         const taken   = entries.find(entry => entry.date === form.date);
-        if (oldDate && taken && !window.confirm(form.date + ' 已經有資料（' + taken.artist + '），要用這筆覆蓋嗎？')) return;
-        const newEntries = [...entries.filter(entry => entry.date !== form.date && entry.date !== oldDate), form];
-        saveEntries(newEntries, form.date, oldDate);
+        if (taken && taken.date !== selectedEntry?.date && !window.confirm(form.date + ' 已經有資料（' + taken.artist + '），要用這筆覆蓋嗎？')) return;
+
+        const { entry, text } = splitForm(form);
+        const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const textChanged  = !isSame(text, texts[form.date] ?? EMPTY_TEXT);
+        const entryChanged = !selectedEntry || hasLegacyContent(selectedEntry) || !isSame(entry, { ...EMPTY_ENTRY, ...selectedEntry });
+        // 先存 D1 再動公開檔案，最後才清掉舊日期的原文：中途失敗的話，原文至少還留著一份，再按一次儲存就會補完
+        save(async () => {
+            if (textChanged) await writeTexts({ upserts: [{ date: form.date, ...text }] });
+            if (entryChanged) {
+                await writeEntries([...entries.filter(e => e.date !== form.date && e.date !== oldDate), entry], form.date, oldDate);
+            }
+            if (oldDate && texts[oldDate]) await writeTexts({ deletes: [oldDate] });
+            return entryChanged ? '' : textChanged ? '儲存成功！日曆原文、單字和文法立刻生效。' : '內容沒有變動。';
+        });
     };
 
     const handleDelete = (date) => {
-        if (!window.confirm('確定要刪除 ' + date + ' 的資料嗎？')) return;
-        saveEntries(entries.filter(e => e.date !== date), date);
+        if (!window.confirm('確定要刪除 ' + date + ' 的資料嗎？' + (texts[date] ? '日曆原文、單字和文法也會一起刪除。' : ''))) return;
+        save(async () => {
+            await writeEntries(entries.filter(e => e.date !== date), date);
+            if (texts[date]) await writeTexts({ deletes: [date] });
+        });
     };
+
+    // 把還留在公開檔案裡的日曆原文搬進 D1：寫入 → 重新讀回來逐天比對 → 完全一致才從公開檔案移除
+    const legacyEntries = entries.filter(hasLegacyContent);
+    const handleMigrate = () => save(async () => {
+        // D1 已經有的那幾天是搬移前改過的新版本，不要用舊的蓋掉
+        const pending = legacyEntries.filter(e => e.content?.trim() && !texts[e.date]?.content);
+        if (pending.length) {
+            await writeTexts({ upserts: pending.map(e => ({ ...EMPTY_TEXT, ...texts[e.date], date: e.date, content: e.content })) });
+        }
+        const { texts: stored } = await workerFetch('/texts/all');
+        const mismatched = pending.filter(e => stored[e.date]?.content !== e.content);
+        if (mismatched.length) {
+            throw new Error(`有 ${mismatched.length} 天的原文沒有完整寫進資料庫（${mismatched[0].date} 等），公開檔案沒有更動，請再試一次`);
+        }
+        await writeEntries(entries.map(withoutContent), ...legacyEntries.map(e => e.date));
+        return `已搬移 ${pending.length} 天的日曆原文，並從公開檔案移除。網站約 2 分鐘後自動更新。`;
+    });
 
     const handleEdit = (entry) => {
         const [y, m] = entry.date.split('-').map(Number);
         setCalMonth(new Date(y, m - 1, 1));
         setSelectedEntry(entry);
-        setForm({ ...EMPTY_ENTRY, ...entry });
+        setForm({ ...EMPTY_FORM, ...entry, ...texts[entry.date] });
         setRecognizedFields([]);
         setRecognizeError('');
         setError('');
@@ -250,7 +323,7 @@ export const AdminPanel = () => {
 
     const handleNew = (date = '') => {
         setSelectedEntry(null);
-        setForm({ ...EMPTY_ENTRY, date });
+        setForm({ ...EMPTY_FORM, date });
         setRecognizedFields([]);
         setRecognizeError('');
         setError('');
@@ -337,6 +410,8 @@ export const AdminPanel = () => {
 
     const handleTabChange = (tab) => {
         setActiveTab(tab);
+        setMessage('');
+        setError('');
         if (tab === 'traffic' && !traffic && !trafficLoading) loadTraffic();
     };
 
@@ -438,10 +513,16 @@ export const AdminPanel = () => {
                         >
                             流量
                         </button>
+                        <button
+                            onClick={() => handleTabChange('readers')}
+                            className={'flex-1 py-3 text-[10px] font-bold tracking-widest uppercase transition-colors ' + (activeTab === 'readers' ? 'text-amber-500 border-b-2 border-amber-500 bg-zinc-800/50' : 'text-zinc-500 hover:text-zinc-300')}
+                        >
+                            讀者
+                        </button>
                     </div>
 
                     {/* 新增按鈕 */}
-                    <div className="p-4 border-b border-zinc-800 flex-shrink-0">
+                    <div className={'p-4 border-b border-zinc-800 flex-shrink-0' + (activeTab === 'readers' ? ' hidden' : '')}>
                         {activeTab === 'entries' && (
                             <button onClick={() => handleNew()} className="w-full bg-amber-500 text-zinc-950 font-black text-[10px] tracking-[0.2em] uppercase py-2.5 rounded-sm hover:bg-amber-400 transition-colors">
                                 + 新增推薦
@@ -472,7 +553,7 @@ export const AdminPanel = () => {
                                 onSelectEntry={handleEdit}
                                 onNewForDate={handleNew}
                             />
-                        ) : (
+                        ) : activeTab !== 'readers' && (
                             changelog.length === 0 ? (
                                 <p className="text-zinc-600 text-xs text-center p-8 leading-relaxed">尚無更新紀錄<br />點擊上方按鈕新增</p>
                             ) : (
@@ -499,6 +580,18 @@ export const AdminPanel = () => {
                     )}
                     {error && (
                         <div className="mb-6 bg-red-900/30 border border-red-700/50 text-red-400 text-xs px-4 py-3 rounded-sm">{error}</div>
+                    )}
+
+                    {legacyEntries.length > 0 && (
+                        <div className="mb-8 max-w-2xl bg-amber-500/10 border border-amber-500/50 rounded-sm p-5">
+                            <p className="text-amber-300 text-sm font-bold mb-2">有 {legacyEntries.length} 天的日曆原文還在公開檔案裡</p>
+                            <p className="text-zinc-300 text-xs leading-relaxed mb-4">
+                                任何人都抓得到這些檔案。按下面的按鈕會把原文搬進資料庫，逐天比對一致後才從公開檔案移除。
+                            </p>
+                            <button type="button" onClick={handleMigrate} disabled={isSaving} className="bg-amber-500 text-zinc-950 font-bold text-xs px-5 py-2.5 rounded-sm hover:bg-amber-400 transition-colors disabled:opacity-50">
+                                {isSaving ? '處理中...' : '搬移日曆原文'}
+                            </button>
+                        </div>
                     )}
 
                     {/* ── Jazz 推薦表單 ── */}
@@ -562,9 +655,6 @@ export const AdminPanel = () => {
                                 </Field>
                             </div>
 
-                            <Field label="內容介紹" cls="mb-5" flagged={recognizedFields.includes('content')}>
-                                <textarea value={form.content} onChange={setField('content')} rows={6} placeholder="關於這張專輯的介紹文字..." className={inputCls + ' resize-none'} />
-                            </Field>
                             <Field label="編輯備注 Editor Note" cls="mb-5">
                                 <input type="text" value={form.editorNote} onChange={setField('editorNote')} placeholder="選填：編輯補充說明" className={inputCls} />
                             </Field>
@@ -601,6 +691,16 @@ export const AdminPanel = () => {
                                         <input type="url" value={form.other} onChange={setField('other')} placeholder="https://..." className={inputCls} />
                                     </Field>
                                 </div>
+                            </div>
+
+                            <div className="border-t border-zinc-800 pt-6 mb-6">
+                                <p className="text-zinc-500 text-[10px] tracking-[0.3em] uppercase font-bold mb-1">日曆原文與學習筆記</p>
+                                <p className="text-zinc-500 text-[11px] mb-4">不公開，只有你和受邀讀者看得到（名單在「讀者」分頁）</p>
+                                <Field label="日曆原文與翻譯" cls="mb-5" flagged={recognizedFields.includes('content')}>
+                                    <textarea value={form.content} onChange={setField('content')} rows={8} placeholder="日文原文，空一行後接中文翻譯" className={inputCls + ' resize-y'} />
+                                </Field>
+                                <AdminRowsField title="單字" columns={VOCAB_COLUMNS} rows={form.vocab} onChange={vocab => setForm(prev => ({ ...prev, vocab }))} />
+                                <AdminRowsField title="文法" columns={GRAMMAR_COLUMNS} rows={form.grammar} onChange={grammar => setForm(prev => ({ ...prev, grammar }))} />
                             </div>
 
                             <button type="submit" disabled={isSaving} className="w-full bg-amber-500 text-zinc-950 font-black text-[11px] tracking-[0.2em] uppercase py-4 rounded-sm hover:bg-amber-400 transition-colors disabled:opacity-50">
@@ -662,6 +762,9 @@ export const AdminPanel = () => {
                             <p className="text-zinc-600 text-[10px] text-center mt-3">儲存後約 2 分鐘自動更新至網站前台</p>
                         </form>
                     )}
+                    {/* ── 受邀讀者 ── */}
+                    {activeTab === 'readers' && <AdminReaders workerFetch={workerFetch} texts={texts} />}
+
                     {/* ── 流量統計 ── */}
                     {activeTab === 'traffic' && (
                         <div className="max-w-2xl">

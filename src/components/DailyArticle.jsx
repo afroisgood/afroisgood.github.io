@@ -4,6 +4,7 @@ import { EditorNote } from './EditorNote';
 import { IconDisc, IconArrowRight, IconShare, IconCheck } from './Icons';
 import { VintageJazzText } from './VintageJazzText';
 import { ArticleBody } from './ArticleBody';
+import { StudyNotes } from './StudyNotes';
 import { formatDateString } from '../utils/dateUtils';
 
 // Windows 的分享面板把文字和連結分開交給接收的程式，很多程式只收連結，專輯和歌手就不見了；
@@ -16,7 +17,8 @@ export const DailyArticle = ({
     youtubeId,
     lastYear,
     setIsImmersive,
-    showContent = false,
+    privateText,           // 日曆原文、單字、文法：管理者或受邀讀者登入後才有
+    privateFailed = false, // 已登入但讀取失敗
     className = '',
 }) => {
     const [isCopied, setIsCopied] = useState(false);
@@ -274,14 +276,20 @@ export const DailyArticle = ({
                 </div>
             </div>
 
-            {showContent && currentData.content?.trim() && (
+            {privateText && (
                 <section aria-labelledby={`calendar-text-${dateKey}`} className="relative z-10 mt-12 pt-6 border-t-2 border-dashed border-stone-900/40 max-w-3xl mx-auto">
                     <h3 id={`calendar-text-${dateKey}`} className="font-mono text-[11px] tracking-[0.3em] text-stone-600 uppercase mb-5">
-                        Calendar Text · 日曆原文與翻譯
-                        <span className="ml-2 normal-case tracking-normal font-tc text-[#9a4a10]">（僅管理者可見）</span>
+                        Calendar Text · 日曆原文
+                        <span className="ml-2 normal-case tracking-normal font-tc text-[#9a4a10]">（僅受邀讀者可見）</span>
                     </h3>
-                    <ArticleBody content={currentData.content} noteIdPrefix={dateKey} />
+                    {privateText.content.trim() && <ArticleBody content={privateText.content} noteIdPrefix={dateKey} />}
+                    <StudyNotes vocab={privateText.vocab} grammar={privateText.grammar} />
                 </section>
+            )}
+            {!privateText && privateFailed && (
+                <p role="status" className="relative z-10 mt-12 max-w-3xl mx-auto font-tc text-sm text-stone-600">
+                    日曆原文讀取失敗，請重新整理再試一次。
+                </p>
             )}
         </div>
     );

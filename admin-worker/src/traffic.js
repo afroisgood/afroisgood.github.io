@@ -18,7 +18,7 @@ const KEEP_DAYS = 400;
 const BOT_UA = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|headless|lighthouse|pagespeed|curl|wget|python|axios|node-fetch/i;
 
 // 一天的界線用臺灣時間
-const taiwanDay = (time = Date.now()) => new Date(time + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+export const taiwanDay = (time = Date.now()) => new Date(time + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const visitorId = async (env, request) => {
