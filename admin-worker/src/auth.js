@@ -1,4 +1,4 @@
-// 後台帳號密碼登入：密碼雜湊驗證 + 簽章登入憑證
+// 帳號密碼登入的共用工具：密碼雜湊驗證 + 簽章登入憑證（管理者與受邀讀者都用）
 // Worker 與 scripts/hash-password.mjs 共用，只用 Web Crypto（Workers 與 Node 都有）
 
 const encoder = new TextEncoder();
@@ -31,43 +31,58 @@ export const hashPassword = async (password) => {
     return ['pbkdf2-sha256', PBKDF2_ITERATIONS, toBase64(salt), toBase64(hash)].join(':');
 };
 
-const verifyPassword = async (password, stored) => {
+export const verifyPassword = async (password, stored) => {
     const [scheme, iterations, salt, hash] = (stored || '').split(':');
     if (scheme !== 'pbkdf2-sha256' || !iterations || !salt || !hash) return false;
     const actual = await pbkdf2(password, fromBase64(salt), Number(iterations));
     return timingSafeEqual(actual, fromBase64(hash));
 };
 
-export const verifyLogin = async (env, username, password) => {
-    if (typeof username !== 'string' || typeof password !== 'string') return false;
-    const userOk = timingSafeEqual(encoder.encode(username), encoder.encode(env.ADMIN_USERNAME || ''));
-    // 帳號錯也照樣算一次密碼，回應時間才不會透露帳號對不對
-    const passOk = await verifyPassword(password, env.ADMIN_PASSWORD_HASH);
-    return userOk && passOk && Boolean(env.ADMIN_USERNAME);
+export const isAdminUsername = (env, username) =>
+    Boolean(env.ADMIN_USERNAME) && timingSafeEqual(encoder.encode(username), encoder.encode(env.ADMIN_USERNAME));
+
+// ── 登入憑證：內容.簽章 ─────────────────────────────────
+// 簽章金鑰都用密碼雜湊組成（管理者和每位讀者各自不同）：換密碼後，用舊密碼登入的憑證全部自動失效
+const signingKey = (secret) => crypto.subtle.importKey(
+    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
+);
+
+export const signToken = async (secret, payload) => {
+    const body = toBase64Url(encoder.encode(JSON.stringify(payload)));
+    const signature = await crypto.subtle.sign('HMAC', await signingKey(secret), encoder.encode(body));
+    return body + '.' + toBase64Url(signature);
 };
 
-// 登入憑證用密碼雜湊當簽章金鑰：換密碼後舊憑證全部自動失效
-const signingKey = (env) => crypto.subtle.importKey(
-    'raw', encoder.encode('session-v1:' + env.ADMIN_PASSWORD_HASH), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']
-);
+export const bearerToken = (authHeader) => (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '');
+
+// 只拆開內容、不驗簽章：用來得知要拿哪位讀者的金鑰來驗，不能單獨當作身分依據
+export const peekToken = (token) => {
+    try {
+        return JSON.parse(new TextDecoder().decode(fromBase64Url(token.split('.')[0])));
+    } catch {
+        return null;
+    }
+};
+
+// 簽章正確而且還沒過期才回傳內容，否則 null
+export const openToken = async (secret, token) => {
+    const [body, signature] = token.split('.');
+    if (!body || !signature) return null;
+    try {
+        const valid = await crypto.subtle.verify('HMAC', await signingKey(secret), fromBase64Url(signature), encoder.encode(body));
+        const payload = valid && peekToken(token);
+        return typeof payload?.exp === 'number' && payload.exp > Date.now() ? payload : null;
+    } catch {
+        return null;
+    }
+};
+
+const adminSecret = (env) => 'session-v1:' + env.ADMIN_PASSWORD_HASH;
 
 export const createSession = async (env) => {
     const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
-    const payload = toBase64Url(encoder.encode(JSON.stringify({ exp: expiresAt })));
-    const signature = await crypto.subtle.sign('HMAC', await signingKey(env), encoder.encode(payload));
-    return { token: payload + '.' + toBase64Url(signature), expiresAt };
+    return { role: 'admin', token: await signToken(adminSecret(env), { exp: expiresAt }), expiresAt };
 };
 
-export const verifySession = async (env, authHeader) => {
-    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    const [payload, signature] = token.split('.');
-    if (!payload || !signature || !env.ADMIN_PASSWORD_HASH) return false;
-    try {
-        const valid = await crypto.subtle.verify('HMAC', await signingKey(env), fromBase64Url(signature), encoder.encode(payload));
-        if (!valid) return false;
-        const { exp } = JSON.parse(new TextDecoder().decode(fromBase64Url(payload)));
-        return typeof exp === 'number' && exp > Date.now();
-    } catch {
-        return false;
-    }
-};
+export const verifySession = async (env, authHeader) =>
+    Boolean(env.ADMIN_PASSWORD_HASH) && Boolean(await openToken(adminSecret(env), bearerToken(authHeader)));

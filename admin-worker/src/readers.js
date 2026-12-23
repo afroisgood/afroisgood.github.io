@@ -1,69 +1,101 @@
-// 受邀讀者：每人一組通行碼，後台可以個別停用。
-// 通行碼跟後台的登入憑證是兩套東西（Authorization 開頭是 Reader 而不是 Bearer），只能拿來讀 GET /texts。
-// 每次讀取都查一次名單，停用後立刻失效。
+// 受邀讀者的帳號：由網站主人在後台建立並給初始密碼，讀者登入後可以改成自己的。
+// 讀者的登入憑證只能拿來讀 GET /texts 和改自己的密碼；每次使用都會查一次帳號，停用後立刻失效。
 import { withPrivateDb, badRequest } from './privateDb.js';
+import { hashPassword, signToken, openToken, peekToken, bearerToken } from './auth.js';
 
-// 去掉容易看錯的 0、1、I、O，剛好 32 個字，取亂數的低 5 位元不會有偏差
-const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
+const FRESH_LOGIN_MS = 5 * 60 * 1000;
+const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 200;
 
-const createCode = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => ALPHABET[b & 31]).join('');
+// 全形、大小寫視為同一個帳號，手機鍵盤自動大寫也登得進去
+const normalizeUsername = (input) => (typeof input === 'string' ? input : '').normalize('NFKC').trim().toLowerCase();
 
-// 給人看的寫法：XXXX-XXXX-XXXX-XXXX
-const formatCode = (code) => code.match(/.{4}/g).join('-');
-
-// 全形字、小寫、連字號或空白都接受
-const normalizeCode = (input) => (typeof input === 'string' ? input : '').normalize('NFKC').toUpperCase().replace(/[^0-9A-Z]/g, '');
-
-// 通行碼是 80 位元的亂數，猜不到也查不了表，用 SHA-256 就夠，不需要像密碼那樣刻意算慢
-const hashCode = async (code) => {
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('reader-v1:' + code)));
-    return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+const checkPassword = (password) => {
+    if (typeof password !== 'string' || password.length < MIN_PASSWORD) throw badRequest(`密碼至少要 ${MIN_PASSWORD} 個字元`);
+    if (password.length > MAX_PASSWORD) throw badRequest(`密碼最多 ${MAX_PASSWORD} 個字元`);
 };
 
-const findByCode = async (env, input) => {
-    const code = normalizeCode(input);
-    if (code.length !== 16) return null;
-    const hash = await hashCode(code);
+export const findReader = (env, username) => withPrivateDb(env, (db) =>
+    db.prepare('SELECT * FROM reader_accounts WHERE username = ?1').bind(normalizeUsername(username)).first());
+
+const sessionSecret = (reader) => 'reader-session-v1:' + reader.password_hash;
+
+export const createReaderSession = async (reader) => {
+    const now = Date.now();
+    return {
+        role: 'reader',
+        username: reader.username,
+        initialPassword: Boolean(reader.initial_password),
+        token: await signToken(sessionSecret(reader), { id: reader.id, iat: now, exp: now + SESSION_MS }),
+        expiresAt: now + SESSION_MS,
+    };
+};
+
+// 憑證有效就回傳 { reader, issuedAt }，否則 null
+export const verifyReader = async (env, authHeader) => {
+    const token = bearerToken(authHeader);
+    const id = peekToken(token)?.id;
+    if (typeof id !== 'string') return null;
     const reader = await withPrivateDb(env, (db) =>
-        db.prepare('SELECT name FROM readers WHERE code_hash = ?1 AND disabled = 0').bind(hash).first());
-    return reader && { name: reader.name, code };
+        db.prepare('SELECT * FROM reader_accounts WHERE id = ?1 AND disabled = 0').bind(id).first());
+    const payload = reader && await openToken(sessionSecret(reader), token);
+    return payload ? { reader, issuedAt: payload.iat } : null;
 };
 
-// 回傳 { name, code }，code 是整理過的寫法，前端之後就用它當憑證
-export const loginReader = (env, code) => findByCode(env, code);
-
-export const verifyReader = async (env, authHeader) =>
-    Boolean(authHeader?.startsWith('Reader ') && await findByCode(env, authHeader.slice(7)));
+// 讀者改自己的密碼。前端會先用目前的密碼重新登入一次，這裡只收剛登入的憑證，等於確認過目前的密碼；
+// 分成兩次請求是因為一次算兩遍密碼雜湊，可能超過 Cloudflare 免費方案的運算時間上限
+export const changeReaderPassword = async (env, { reader, issuedAt }, { password }) => {
+    if (Date.now() - issuedAt > FRESH_LOGIN_MS) throw Object.assign(new Error('請重新輸入目前的密碼'), { status: 403 });
+    checkPassword(password);
+    const updated = { ...reader, password_hash: await hashPassword(password), initial_password: 0 };
+    await withPrivateDb(env, (db) =>
+        db.prepare('UPDATE reader_accounts SET password_hash = ?2, initial_password = 0 WHERE id = ?1').bind(reader.id, updated.password_hash).run());
+    return createReaderSession(updated);
+};
 
 export const listReaders = (env) => withPrivateDb(env, async (db) => {
-    const { results } = await db.prepare('SELECT id, name, disabled, created_at FROM readers ORDER BY created_at').all();
-    return { readers: results.map(r => ({ id: r.id, name: r.name, disabled: Boolean(r.disabled), createdAt: r.created_at })) };
+    const { results } = await db
+        .prepare('SELECT id, username, initial_password, disabled, created_at FROM reader_accounts ORDER BY created_at').all();
+    return {
+        readers: results.map(r => ({
+            id: r.id,
+            username: r.username,
+            initialPassword: Boolean(r.initial_password),
+            disabled: Boolean(r.disabled),
+            createdAt: r.created_at,
+        })),
+    };
 });
 
-// 名單的異動；新增和換碼會回傳通行碼明碼，只有這一次看得到
-export const updateReaders = async (env, { action, id, name }) => {
-    const code = createCode();
-    const statements = {
-        create: (db) => db.prepare('INSERT INTO readers (id, name, code_hash, created_at) VALUES (?1, ?2, ?3, ?4)'),
-        reset: (db) => db.prepare('UPDATE readers SET code_hash = ?2 WHERE id = ?1'),
-        disable: (db) => db.prepare('UPDATE readers SET disabled = 1 WHERE id = ?1'),
-        enable: (db) => db.prepare('UPDATE readers SET disabled = 0 WHERE id = ?1'),
-        delete: (db) => db.prepare('DELETE FROM readers WHERE id = ?1'),
-    };
-    if (!Object.hasOwn(statements, action)) throw badRequest('不支援的動作');
+// 後台的帳號異動，一律回傳最新名單
+const ACTIONS = {
+    create: async (env, { username, password }) => {
+        const name = normalizeUsername(username);
+        if (!/^\S{2,30}$/u.test(name)) throw badRequest('帳號要 2 到 30 個字，不能有空白');
+        checkPassword(password);
+        // 跟管理者同名的話，這個讀者永遠登不進去
+        if (name === normalizeUsername(env.ADMIN_USERNAME) || await findReader(env, name)) {
+            throw Object.assign(new Error('這個帳號已經有人用了，請換一個'), { status: 409 });
+        }
+        const params = [crypto.randomUUID(), name, await hashPassword(password), new Date().toISOString()];
+        return (db) => db.prepare('INSERT INTO reader_accounts (id, username, password_hash, created_at) VALUES (?1, ?2, ?3, ?4)').bind(...params);
+    },
+    reset: async (env, { id, password }) => {
+        checkPassword(password);
+        const hash = await hashPassword(password);
+        return (db) => db.prepare('UPDATE reader_accounts SET password_hash = ?2, initial_password = 1 WHERE id = ?1').bind(id, hash);
+    },
+    disable: (env, { id }) => (db) => db.prepare('UPDATE reader_accounts SET disabled = 1 WHERE id = ?1').bind(id),
+    enable: (env, { id }) => (db) => db.prepare('UPDATE reader_accounts SET disabled = 0 WHERE id = ?1').bind(id),
+    delete: (env, { id }) => (db) => db.prepare('DELETE FROM reader_accounts WHERE id = ?1').bind(id),
+};
 
-    const readerName = typeof name === 'string' ? name.trim().slice(0, 50) : '';
-    if (action === 'create' && !readerName) throw badRequest('請填寫讀者名稱');
-    if (action !== 'create' && typeof id !== 'string') throw badRequest('缺少讀者編號');
-
-    const params = action === 'create' ? [crypto.randomUUID(), readerName, await hashCode(code), new Date().toISOString()]
-        : action === 'reset' ? [id, await hashCode(code)]
-        : [id];
-    const { meta } = await withPrivateDb(env, (db) => statements[action](db).bind(...params).run());
+export const updateReaders = async (env, body) => {
+    if (!Object.hasOwn(ACTIONS, body.action)) throw badRequest('不支援的動作');
+    if (body.action !== 'create' && typeof body.id !== 'string') throw badRequest('缺少讀者編號');
+    const statement = await ACTIONS[body.action](env, body);
+    const { meta } = await withPrivateDb(env, (db) => statement(db).run());
     if (meta.changes === 0) throw Object.assign(new Error('找不到這位讀者，請重新整理'), { status: 404 });
-
-    return {
-        ...(await listReaders(env)),
-        ...(action === 'create' || action === 'reset' ? { code: formatCode(code) } : {}),
-    };
+    return listReaders(env);
 };

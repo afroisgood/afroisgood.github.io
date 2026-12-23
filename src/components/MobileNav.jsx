@@ -20,12 +20,7 @@ export const MobileNav = ({
     isVinylSpinning,
     setShowChangelog,
     latestVersion,
-    isAdmin = false,
-    onAdminLogin,
-    onAdminLogout,
-    readerName,
-    onReaderLogin,
-    onReaderLogout,
+    account, // 登入狀態：{ name, onLogin, onLogout, onChangePassword }，沒登入時 name 是空的
 }) => {
     const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -141,25 +136,27 @@ export const MobileNav = ({
                     {/* 版權聲明 */}
                     <CopyrightFooter theme="dark" />
 
-                    {/* 讀者通行碼、管理者登入：登入後單日頁會多出日曆原文、翻譯、單字和文法 */}
+                    {/* 登入：登入後單日頁會多出日曆原文、翻譯、單字和文法 */}
                     <div
                         className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-zinc-500"
                         style={{ fontFamily: "'Courier New', monospace", fontSize: '11px', letterSpacing: '0.12em' }}
                     >
                         <button
                             type="button"
-                            onClick={() => { (readerName ? onReaderLogout : onReaderLogin)?.(); setDrawerOpen(false); }}
+                            onClick={() => { (account.name ? account.onLogout : account.onLogin)(); setDrawerOpen(false); }}
                             className="hover:text-amber-400 transition-colors"
                         >
-                            {readerName ? `讀者登出（${readerName}）` : '讀者通行碼'}
+                            {account.name ? `登出（${account.name}）` : '登入'}
                         </button>
-                        <button
-                            type="button"
-                            onClick={() => { (isAdmin ? onAdminLogout : onAdminLogin)?.(); setDrawerOpen(false); }}
-                            className="hover:text-amber-400 transition-colors"
-                        >
-                            {isAdmin ? '管理者登出' : '管理者登入'}
-                        </button>
+                        {account.onChangePassword && (
+                            <button
+                                type="button"
+                                onClick={() => { account.onChangePassword(); setDrawerOpen(false); }}
+                                className="hover:text-amber-400 transition-colors"
+                            >
+                                修改密碼
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>

@@ -29,16 +29,26 @@ export const clearSession = () => {
     notify();
 };
 
-// 帳號密碼換登入憑證；失敗時丟出可以直接顯示給使用者的錯誤訊息
-export const loginAdmin = async (username, password) => {
+// 呼叫 admin-worker；失敗時丟出可以直接顯示給使用者的錯誤訊息，並附上 status
+export const postToWorker = async (path, body, token) => {
     if (!ADMIN_WORKER_URL) throw new Error('尚未設定後台服務網址（VITE_ADMIN_WORKER_URL）');
-    const res = await fetch(ADMIN_WORKER_URL + '/login', {
+    const res = await fetch(ADMIN_WORKER_URL + path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-    });
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+        body: JSON.stringify(body),
+    }).catch(() => { throw new Error('連線失敗，請再試一次'); });
     const result = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(result.error || '登入失敗，請再試一次');
+    if (!res.ok) throw Object.assign(new Error(result.error || '連線失敗，請再試一次'), { status: res.status });
+    return result;
+};
+
+// 帳號密碼換登入憑證，管理者和受邀讀者共用；result.role 是 'admin' 或 'reader'
+export const requestLogin = (username, password) => postToWorker('/login', { username, password });
+
+// 後台專用：讀者帳號不能進後台
+export const loginAdmin = async (username, password) => {
+    const result = await requestLogin(username, password);
+    if (result.role === 'reader') throw new Error('這是讀者帳號，沒有後台權限；請回網站登入');
     storeSession(result);
     return result;
 };

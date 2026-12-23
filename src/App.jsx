@@ -12,12 +12,12 @@ import { PageSheet } from './components/PageSheet';
 import { EditorNote } from './components/EditorNote';
 import { IconDisc, IconPlay, IconPause, IconX, IconMaximize } from './components/Icons';
 import { AdminPanel } from './components/AdminPanel';
-import { AdminLoginModal } from './components/AdminLoginModal';
-import { ReaderCodeModal } from './components/ReaderCodeModal';
+import { LoginModal } from './components/LoginModal';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { useAdminSession } from './hooks/useAdminSession';
 import { useReaderAccess } from './hooks/useReaderAccess';
 import { usePrivateTexts } from './hooks/usePrivateTexts';
-import { clearSession } from './utils/adminSession';
+import { clearSession, requestLogin, storeSession } from './utils/adminSession';
 import { MobileNav } from './components/MobileNav';
 import { RetroMenuBar } from './components/RetroMenuBar';
 import { RetroTitleBar } from './components/RetroTitleBar';
@@ -88,11 +88,11 @@ const MainApp = () => {
     const sheetSeqRef = useRef(0);
     const [showChangelog, setShowChangelog] = useState(false);
     const [showShortcuts, setShowShortcuts] = useState(false);
-    const [showAdminLogin, setShowAdminLogin] = useState(false);
-    const [showReaderLogin, setShowReaderLogin] = useState(false);
+    const [showLogin, setShowLogin] = useState(false);
+    const [passwordDialog, setPasswordDialog] = useState(null); // 修改密碼視窗：{ initialPassword } 或 null
     const adminToken = useAdminSession();
     const isAdmin = Boolean(adminToken);
-    const { reader, login: loginReader, logout: logoutReader } = useReaderAccess();
+    const { reader, storeReader, logoutReader, changePassword } = useReaderAccess();
     const [isImmersive, setIsImmersive] = useState(false);
     const [isMinimized, setIsMinimized] = useState(false);
     const [viewMode, setViewMode] = useState('day'); // 'day' 單日頁 | 'wall' 月份唱片牆 | 'shop' 唱片行
@@ -104,7 +104,7 @@ const MainApp = () => {
 
     // 管理者或受邀讀者登入後，單日頁多顯示日曆原文、翻譯、單字和文法
     const { texts: privateTexts, failed: privateFailed } = usePrivateTexts(
-        isAdmin ? 'Bearer ' + adminToken : reader ? 'Reader ' + reader.code : '',
+        adminToken || reader?.token || '',
         dateKey.slice(0, 7),
         isAdmin ? clearSession : logoutReader,
     );
@@ -400,8 +400,28 @@ const MainApp = () => {
         try { localStorage.setItem(HOME_MODE_KEY, mode); } catch { /* 記不住就下次再選 */ }
     };
     const closeShortcuts = useCallback(() => setShowShortcuts(false), []);
-    const closeAdminLogin = useCallback(() => setShowAdminLogin(false), []);
-    const closeReaderLogin = useCallback(() => setShowReaderLogin(false), []);
+    const closeLogin = useCallback(() => setShowLogin(false), []);
+    const closePasswordDialog = useCallback(() => setPasswordDialog(null), []);
+
+    // 網站主人和受邀讀者用同一個登入視窗；讀者還在用初始密碼的話，接著請他換成自己的
+    const handleLogin = async (username, password) => {
+        const result = await requestLogin(username, password);
+        if (result.role === 'reader') {
+            storeReader(result);
+            if (result.initialPassword) setPasswordDialog({ initialPassword: password });
+        } else {
+            storeSession(result);
+        }
+        setShowLogin(false);
+    };
+
+    // 選單顯示的登入狀態與動作，桌機選單列和手機抽屜共用
+    const account = {
+        name: isAdmin ? '管理者' : reader?.username,
+        onLogin: () => setShowLogin(true),
+        onLogout: isAdmin ? clearSession : logoutReader,
+        onChangePassword: reader && !isAdmin ? () => setPasswordDialog({}) : null,
+    };
 
     const latestVersion = changelogData[0]?.version || "v1.0.0";
 
@@ -439,12 +459,7 @@ const MainApp = () => {
                 onToday={() => { changeViewMode('day'); handleDateChange(new Date()); }}
                 onShowShortcuts={() => setShowShortcuts(true)}
                 onShowChangelog={() => setShowChangelog(true)}
-                isAdmin={isAdmin}
-                onAdminLogin={() => setShowAdminLogin(true)}
-                onAdminLogout={clearSession}
-                readerName={reader?.name}
-                onReaderLogin={() => setShowReaderLogin(true)}
-                onReaderLogout={logoutReader}
+                account={account}
             />
 
             {playerVideoId && (
@@ -523,9 +538,16 @@ const MainApp = () => {
 
             <ShortcutsModal open={showShortcuts} onClose={closeShortcuts} />
 
-            <AdminLoginModal open={showAdminLogin} onClose={closeAdminLogin} />
+            {showLogin && <LoginModal onClose={closeLogin} onLogin={handleLogin} />}
 
-            <ReaderCodeModal open={showReaderLogin} onClose={closeReaderLogin} onSubmit={loginReader} />
+            {passwordDialog && reader && (
+                <ChangePasswordModal
+                    username={reader.username}
+                    initialPassword={passwordDialog.initialPassword}
+                    onClose={closePasswordDialog}
+                    onChangePassword={changePassword}
+                />
+            )}
 
             <MobileNav
                 selectedDate={selectedDate}
@@ -539,12 +561,7 @@ const MainApp = () => {
                 isVinylSpinning={isVinylSpinning}
                 setShowChangelog={setShowChangelog}
                 latestVersion={latestVersion}
-                isAdmin={isAdmin}
-                onAdminLogin={() => setShowAdminLogin(true)}
-                onAdminLogout={clearSession}
-                readerName={reader?.name}
-                onReaderLogin={() => setShowReaderLogin(true)}
-                onReaderLogout={logoutReader}
+                account={account}
             />
 
             <div className={`max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 relative ${introMode === 'skeleton' ? 'shell-enter' : ''}`}
@@ -584,7 +601,7 @@ const MainApp = () => {
                                 <ShopMode
                                     data={visibleJazzData}
                                     active={viewMode === 'shop'}
-                                    interactive={viewMode === 'shop' && !(isImmersive && !isMinimized) && !showShortcuts && !showChangelog && !showAdminLogin && !showReaderLogin}
+                                    interactive={viewMode === 'shop' && !(isImmersive && !isMinimized) && !showShortcuts && !showChangelog && !showLogin && !passwordDialog}
                                     nowPlaying={isImmersive && currentData ? { ...currentData, date: dateKey } : null}
                                     isVinylSpinning={isVinylSpinning}
                                     player={player}

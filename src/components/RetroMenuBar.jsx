@@ -29,12 +29,7 @@ export const RetroMenuBar = ({
     onToday,
     onShowShortcuts,
     onShowChangelog,
-    isAdmin = false,
-    onAdminLogin,
-    onAdminLogout,
-    readerName,
-    onReaderLogin,
-    onReaderLogout,
+    account, // 登入狀態：{ name, onLogin, onLogout, onChangePassword }，沒登入時 name 是空的
 }) => {
     const [now, setNow] = useState(new Date());
     const [openMenu, setOpenMenu] = useState(null); // 'view' | 'help' | null
@@ -108,12 +103,10 @@ export const RetroMenuBar = ({
                                 <div className="retro-menu-sep" role="separator" />
                                 <MenuItem label="回饋與指正" href={`mailto:${CONTACT_EMAIL}`} onSelect={pick()} />
                                 <div className="retro-menu-sep" role="separator" />
-                                {readerName
-                                    ? <MenuItem label={`讀者登出（${readerName}）`} checked onSelect={pick(onReaderLogout)} />
-                                    : <MenuItem label="讀者通行碼…" onSelect={pick(onReaderLogin)} />}
-                                {isAdmin
-                                    ? <MenuItem label="管理者登出" checked onSelect={pick(onAdminLogout)} />
-                                    : <MenuItem label="管理者登入…" onSelect={pick(onAdminLogin)} />}
+                                {account.onChangePassword && <MenuItem label="修改密碼…" onSelect={pick(account.onChangePassword)} />}
+                                {account.name
+                                    ? <MenuItem label={`登出（${account.name}）`} checked onSelect={pick(account.onLogout)} />
+                                    : <MenuItem label="登入…" onSelect={pick(account.onLogin)} />}
                             </div>
                         )}
                     </div>

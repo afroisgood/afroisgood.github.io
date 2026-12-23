@@ -1,4 +1,4 @@
-// 復古視窗裡的表單樣式：管理者登入、讀者通行碼共用
+// 復古視窗裡的表單樣式：登入、修改密碼共用
 export const labelStyle = {
     display: 'block',
     fontFamily: "'Courier New', Courier, monospace",
@@ -20,3 +20,7 @@ export const inputStyle = {
     borderColor: '#3a2808 #c8a048 #c8a048 #3a2808',
     borderRadius: 0,
 };
+
+export const hintStyle = { fontSize: '12px', color: '#7a5840', lineHeight: 1.7, marginBottom: '12px' };
+
+export const errorStyle = { fontSize: '12px', color: '#b42318', marginBottom: '10px' };

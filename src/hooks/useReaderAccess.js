@@ -1,34 +1,26 @@
-// 受邀讀者：輸入一次通行碼，之後這台裝置就記住（存在 localStorage）。
-// 通行碼由後台「讀者」分頁產生；停用後 admin-worker 會拒絕，usePrivateTexts 收到就把這裡清掉。
+// 受邀讀者的登入狀態：憑證 90 天有效，存在 localStorage，同一台裝置不用每次登入。
+// 帳號由後台「讀者」分頁建立；停用或改密碼後 admin-worker 會拒絕舊憑證，usePrivateTexts 收到就把這裡清掉。
 import { useState, useCallback } from 'react';
-import { ADMIN_WORKER_URL } from '../utils/adminSession';
+import { requestLogin, postToWorker } from '../utils/adminSession';
 
 const READER_KEY = 'jazz365_reader';
 
 const readStored = () => {
     try {
         const stored = JSON.parse(localStorage.getItem(READER_KEY));
-        return stored?.code ? stored : null;
+        return stored?.token && stored.expiresAt > Date.now() ? stored : null;
     } catch {
         return null;
     }
 };
 
 export const useReaderAccess = () => {
-    const [reader, setReader] = useState(readStored); // { name, code } 或 null
+    const [reader, setReader] = useState(readStored); // { username, token, expiresAt } 或 null
 
-    // 失敗時丟出可以直接顯示給讀者的錯誤訊息
-    const login = useCallback(async (code) => {
-        if (!ADMIN_WORKER_URL) throw new Error('尚未設定後台服務網址（VITE_ADMIN_WORKER_URL）');
-        const res = await fetch(ADMIN_WORKER_URL + '/reader/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code }),
-        }).catch(() => { throw new Error('連線失敗，請再試一次'); });
-        const result = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(result.error || '連線失敗，請再試一次');
-        try { localStorage.setItem(READER_KEY, JSON.stringify(result)); } catch { /* 記不住就這次有效 */ }
-        setReader(result);
+    const store = useCallback(({ username, token, expiresAt }) => {
+        const next = { username, token, expiresAt };
+        try { localStorage.setItem(READER_KEY, JSON.stringify(next)); } catch { /* 記不住就這次有效 */ }
+        setReader(next);
     }, []);
 
     const logout = useCallback(() => {
@@ -36,5 +28,14 @@ export const useReaderAccess = () => {
         setReader(null);
     }, []);
 
-    return { reader, login, logout };
+    // 先用目前的密碼重新登入（確認是本人），再用剛拿到的憑證改密碼
+    const username = reader?.username;
+    const changePassword = useCallback(async (current, next) => {
+        const session = await requestLogin(username, current).catch(err => {
+            throw err.status === 401 ? new Error('目前的密碼不正確') : err;
+        });
+        store(await postToWorker('/reader/password', { password: next }, session.token));
+    }, [username, store]);
+
+    return { reader, storeReader: store, logoutReader: logout, changePassword };
 };
