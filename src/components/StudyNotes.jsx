@@ -5,6 +5,7 @@ import { IconVolume } from './Icons';
 import { useSpeech } from '../hooks/useSpeech';
 import { speechItems } from '../utils/speechText';
 import { ADMIN_WORKER_URL } from '../utils/adminSession';
+import { accentMark } from '../utils/accent';
 
 const LABEL_CLS = 'font-mono text-[11px] font-bold tracking-[0.25em] uppercase text-[#7a5840] mb-4';
 
@@ -37,10 +38,11 @@ const SpeakButton = ({ id, item, label, speech, className = '' }) => {
     );
 };
 
-const Item = ({ id, term, reading, text, example, items, speech }) => (
+const Item = ({ id, term, accent, reading, text, example, items, speech }) => (
     <div className="lg:grid lg:grid-cols-[11rem_1fr] lg:gap-5">
         <dt lang="ja" className="text-[15px] lg:text-base font-bold leading-[1.7] break-words">
             {term}
+            {term && accentMark(accent) && <span role="img" aria-label={`重音 ${accent}`} title={`重音 ${accent}`} className="ml-1 font-normal text-[#7a5840]">{accentMark(accent)}</span>}
             {items[`${id}-word`] && <SpeakButton id={`${id}-word`} item={items[`${id}-word`]} label="單字" speech={speech} />}
             {reading && <span className="ml-2 lg:ml-0 lg:block text-[13px] font-normal text-stone-600">{reading}</span>}
         </dt>
@@ -76,7 +78,7 @@ export const StudyNotes = ({ vocab, grammar, date, token }) => {
                     {vocab.map((v, i) => (
                         <Item
                             key={i} id={`vocab-${i}`} items={items} speech={speech}
-                            term={v.word} reading={v.reading} text={v.meaning} example={v.example}
+                            term={v.word} accent={v.accent} reading={v.reading} text={v.meaning} example={v.example}
                         />
                     ))}
                 </Section>

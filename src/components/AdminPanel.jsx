@@ -5,6 +5,7 @@ import { AdminEntryCalendar } from './AdminEntryCalendar';
 import { AdminRowsField } from './AdminRowsField';
 import { AdminReaders } from './AdminReaders';
 import { AdminSpeechPreview } from './AdminSpeechPreview';
+import { AdminAccentHint } from './AdminAccentHint';
 import { useSpeech } from '../hooks/useSpeech';
 import { speechItems, wordSpeech, exampleSpeech } from '../utils/speechText';
 import { MOOD_OPTIONS, DEFAULT_MOOD_COLOR } from '../utils/moodColors';
@@ -67,10 +68,11 @@ const hasLegacyContent = (entry) => 'content' in entry;
 const withoutContent = (entry) => { const copy = { ...entry }; delete copy.content; return copy; };
 
 const VOCAB_COLUMNS = [
-    { key: 'word', label: '單字', placeholder: '單字，例：舶来' },
-    { key: 'reading', label: '讀音', placeholder: '讀音（假名），例：はくらい' },
+    // 重音是跟著單字和讀音查出來的，改了就重查
+    { key: 'word', label: '單字', placeholder: '單字，例：舶来', clears: 'accent' },
+    { key: 'reading', label: '讀音', placeholder: '讀音（假名），例：はくらい', clears: 'accent' },
     { key: 'meaning', label: '意思', placeholder: '意思' },
-    { key: 'accent', label: '重音', placeholder: '重音數字（選填），例：0' },
+    { key: 'accent', label: '重音', placeholder: '重音（自動查字典）' },
     { key: 'example', label: '例句', placeholder: '例句（選填，翻譯請放括號裡，朗讀時會略過）', wide: true },
     { key: 'exampleReading', label: '例句假名', placeholder: '例句假名（選填，朗讀時照這行念；讀者看不到這行）', wide: true },
 ];
@@ -358,6 +360,14 @@ export const AdminPanel = () => {
         setError('');
         setMessage('');
     };
+
+    // 查字典是非同步的，回來時那一列可能已經改掉或移除，所以對得上才寫；auto：已經有填重音就不要蓋掉
+    const setAccent = (index, { word, reading }, accent, { auto }) => setForm(prev => ({
+        ...prev,
+        vocab: prev.vocab.map((row, i) => (
+            i === index && row.word === word && row.reading === reading && !(auto && row.accent) ? { ...row, accent } : row
+        )),
+    }));
 
     const setField = (key) => (e) => setForm(prev => ({ ...prev, [key]: e.target.value }));
 
@@ -731,10 +741,19 @@ export const AdminPanel = () => {
                                 <AdminRowsField
                                     title="單字" columns={VOCAB_COLUMNS}
                                     rows={form.vocab} onChange={vocab => setForm(prev => ({ ...prev, vocab }))}
-                                    renderActions={(row, i) => <AdminSpeechPreview id={`vocab-${i}`} speech={speech} items={{ 單字: wordSpeech(row), 例句: exampleSpeech(row) }} />}
+                                    renderActions={(row, i) => (
+                                        <>
+                                            <AdminAccentHint
+                                                word={row.word} reading={row.reading} accent={row.accent}
+                                                onFill={accent => setAccent(i, row, accent, { auto: true })}
+                                                onPick={accent => setAccent(i, row, accent, { auto: false })}
+                                            />
+                                            <AdminSpeechPreview id={`vocab-${i}`} speech={speech} items={{ 單字: wordSpeech(row), 例句: exampleSpeech(row) }} />
+                                        </>
+                                    )}
                                 />
                                 <p className="-mt-3 mb-5 text-zinc-500 text-[11px] leading-relaxed">
-                                    讀音填假名，念法和語調才會準。試聽後語調還是不對，再填日文字典上的重音數字（0、1、2…）。
+                                    讀音填假名，重音會自動查字典帶入，並標在單字後面給讀者看。查不到或不對時可以自己填數字（0、1、2…）。
                                 </p>
                                 <AdminRowsField
                                     title="文法" columns={GRAMMAR_COLUMNS}

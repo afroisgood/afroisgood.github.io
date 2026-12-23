@@ -2,10 +2,12 @@
 // 後台的多列欄位（單字、文法）：一列一張卡片，可以逐列新增、移除；整列空白的存檔時會自動略過
 import { inputCls } from '../utils/adminStyles';
 
-// columns：[{ key, label, placeholder, wide, multiline }]；renderActions(列, 第幾列)：放在「移除這列」旁邊的按鈕
+// columns：[{ key, label, placeholder, wide, multiline, clears }]；clears：改這欄時要一起清空的欄位；renderActions(列, 第幾列)：放在「移除這列」旁邊的按鈕
 export const AdminRowsField = ({ title, rows, columns, onChange, renderActions }) => {
     const emptyRow = Object.fromEntries(columns.map(c => [c.key, '']));
-    const update = (index, key, value) => onChange(rows.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
+    const update = (index, { key, clears }, value) => onChange(rows.map((row, i) => (
+        i === index ? { ...row, ...(clears ? { [clears]: '' } : {}), [key]: value } : row
+    )));
 
     return (
         <fieldset className="mb-5">
@@ -15,7 +17,8 @@ export const AdminRowsField = ({ title, rows, columns, onChange, renderActions }
             {rows.map((row, i) => (
                 <div key={i} className="mb-2 p-3 bg-zinc-950/50 border border-zinc-800 rounded-sm">
                     <div className="grid grid-cols-2 gap-2">
-                        {columns.map(({ key, label, placeholder, wide, multiline }) => {
+                        {columns.map((column) => {
+                            const { key, label, placeholder, wide, multiline } = column;
                             const Input = multiline ? 'textarea' : 'input';
                             return (
                                 <Input
@@ -23,7 +26,7 @@ export const AdminRowsField = ({ title, rows, columns, onChange, renderActions }
                                     {...(multiline ? { rows: 2 } : { type: 'text' })}
                                     aria-label={`${title}第 ${i + 1} 列：${label}`}
                                     value={row[key] ?? ''}
-                                    onChange={e => update(i, key, e.target.value)}
+                                    onChange={e => update(i, column, e.target.value)}
                                     placeholder={placeholder}
                                     className={inputCls + (wide ? ' col-span-2' : '') + (multiline ? ' resize-y' : '')}
                                 />
