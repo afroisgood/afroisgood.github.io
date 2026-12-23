@@ -6,6 +6,10 @@ import { VintageJazzText } from './VintageJazzText';
 import { ArticleBody } from './ArticleBody';
 import { formatDateString } from '../utils/dateUtils';
 
+// Windows 的分享面板把文字和連結分開交給接收的程式，很多程式只收連結，專輯和歌手就不見了；
+// 所以 Windows 不開分享面板，直接把文字和連結一起複製
+const isWindows = /Windows/i.test(navigator.userAgent);
+
 export const DailyArticle = ({
     currentData,
     selectedDate,
@@ -35,7 +39,7 @@ export const DailyArticle = ({
             url: `${window.location.origin}/${dateKey.replaceAll('-', '/')}/`,
         };
 
-        if (navigator.share) {
+        if (navigator.share && !isWindows) {
             try { await navigator.share(shareData); } catch (err) { console.log('分享取消', err); }
         } else {
             try {
