@@ -32,6 +32,7 @@ const coverUrl = (i) => {
 // 網站的像素封面是 /cover-px/<日期>.json，這裡改成從大圖讀
 const realFetch = window.fetch.bind(window);
 window.fetch = (url, ...rest) => {
+    if (/^\/cover-px\/.+\.webp$/.test(url)) return Promise.resolve(new Response(null, { status: 404 })); // 沒有年度縮圖，會改成一張一張要
     const date = /^\/cover-px\/(.+)\.json$/.exec(url)?.[1];
     if (!date) return realFetch(url, ...rest);
     const i = cellFor(date);

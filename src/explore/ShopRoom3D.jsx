@@ -3,7 +3,7 @@
 // 店面放今年的唱片，往年一年一間房，從牆上的門走進去。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { todayRecord } from './shopkeeper';
-import { loadCoverCanvas } from './coverPixels';
+import { loadCoverCanvas, loadCoverThumb } from './coverPixels';
 import { formatDateString } from '../utils/dateUtils';
 import { createShop3D } from './shop3d/createShop3D';
 
@@ -70,6 +70,7 @@ export const ShopRoom3D = ({
                     rooms: latest.current.rooms,
                     character: latest.current.character.id,
                     loadCover: loadCoverCanvas,
+                    loadThumb: loadCoverThumb,
                     calm: matches('(prefers-reduced-motion: reduce)'),
                     touch: matches('(hover: none)'),
                     inPage: true,

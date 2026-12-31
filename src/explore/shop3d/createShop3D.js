@@ -23,11 +23,11 @@ const DIRS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 
 /**
  * mount：放畫布的元素；rooms：crates.js 的 buildRooms 排好的房間，每間再加上 posters（牆上要放的唱片）和 featured（櫃台上立著的那張）；
- * character：角色 id；start：{ room, x, z }，沒有就從店門口開始；loadCover(record) 回傳畫得進畫布的封面圖；
+ * character：角色 id；start：{ room, x, z }，沒有就從店門口開始；loadCover(record) 回傳畫得進畫布的封面圖（近看的唱盤用），loadThumb 是店裡用的小張；
  * inPage：放在會捲動的頁面裡，滾輪和手指上下滑留給頁面捲動；
  * on：{ frame(info), crate(i), keeper(), room(id), ready(), fail(原因) }。fail 是這台裝置畫不出來（或慢到不能玩），外面要改用平面版
  */
-export const createShop3D = ({ mount, rooms, character, loadCover, calm = false, touch = false, inPage = false, start = null, on = {} }) => {
+export const createShop3D = ({ mount, rooms, character, loadCover, loadThumb = loadCover, calm = false, touch = false, inPage = false, start = null, on = {} }) => {
   let byId = new Map(rooms.map(r => [r.id, r])), home = mount, who = character;
   // 現在這間房：進門時由 enter 整組換掉
   let spec, room, world = null, covers, R, HW, HD, boxes, gates;
@@ -145,7 +145,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   /** 換到 id 這間房。from 是從哪一間走過來的，會從那扇門進來；at 是指定的位置 */
   const enter = (id, { from = null, at = null } = {}) => {
     const old = world && { world, covers }; spec = byId.get(id); const plan = planRoom(spec); ({ room } = plan);
-    world = new THREE.Group(); scene.add(world); covers = createCovers(loadCover);
+    world = new THREE.Group(); scene.add(world); covers = createCovers(loadThumb);
     R = buildRoom({ ...spec, room, pieces: plan.pieces, covers, links: room.doors.map(d => byId.get(d.to)), scene: world }); ({ HW, HD } = R);
     boxes = room.crates.map(s => new THREE.Box3(new THREE.Vector3(lift(s.x - CRATE.w / 2), 0, lift(s.z - CRATE.d / 2)), new THREE.Vector3(lift(s.x + CRATE.w / 2), 1.65, lift(s.z + CRATE.d / 2))));
     gates = room.doors.map(d => new THREE.Box3().setFromPoints([new THREE.Vector3(d.side * (HW - .5), 0, lift(d.z) - .95), new THREE.Vector3(d.side * (HW + 1), 2.9, lift(d.z) + .95)]));

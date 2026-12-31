@@ -40,11 +40,40 @@ export const loadCoverCanvas = async (record) => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = COVER_SIZE;
     const ctx = canvas.getContext('2d');
+    const image = ctx.createImageData(COVER_SIZE, COVER_SIZE);
     px.forEach((color, i) => {
-        ctx.fillStyle = color;
-        ctx.fillRect(i % COVER_SIZE, Math.floor(i / COVER_SIZE), 1, 1);
+        const n = parseInt(color.slice(1), 16);
+        image.data.set([n >> 16, n >> 8 & 255, n & 255, 255], i * 4);
     });
+    ctx.putImageData(image, 0, 0);
     return canvas;
+};
+
+// 年度縮圖：部署時把一整年的封面拼成一張（一格 THUMB×THUMB，依一年的第幾天排），整間店的封面一次載完
+const THUMB = 32, COLUMNS = 20;
+const sheets = new Map(); // 年 → 那張圖，沒有就 null
+const loadSheet = (year) => {
+    if (!sheets.has(year)) {
+        sheets.set(year, fetch(`/cover-px/${year}.webp`)
+            .then(res => (res.ok ? res.blob() : null))
+            .then(blob => (blob ? createImageBitmap(blob) : null))
+            .catch(() => null));
+    }
+    return sheets.get(year);
+};
+
+/** 這張唱片的小封面（3D 版店裡用）；年度縮圖裡沒有的（例如今天剛公開）再單獨抓 */
+export const loadCoverThumb = async (record) => {
+    const year = record.date.slice(0, 4), sheet = await loadSheet(year);
+    if (sheet) {
+        const day = Math.round((Date.parse(record.date) - Date.parse(`${year}-01-01`)) / 864e5);
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = THUMB;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(sheet, -(day % COLUMNS) * THUMB, -Math.floor(day / COLUMNS) * THUMB);
+        if (ctx.getImageData(THUMB / 2, THUMB / 2, 1, 1).data[3] > 0) return canvas;
+    }
+    return loadCoverCanvas(record);
 };
 
 /** 這一天封面的 COVER_SIZE×COVER_SIZE 顏色（由左上往右、往下），還沒載到或沒有時是 null */

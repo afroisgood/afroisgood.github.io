@@ -2,6 +2,7 @@
 // vite build 之後執行：把每一天的封面縮成 60×60 的像素顏色，寫到 dist/cover-px/2026-10-23.json。
 // 唱片行唱盤中間的標籤用它畫成像素風封面。封面放在 Discogs、Apple 等外站，瀏覽器不讓網頁讀外站圖片的像素，
 // 所以在部署時先算好、跟網站放在同一個網域。
+// 另外每年拼一張小縮圖 dist/cover-px/2026.webp（一格 32×32，依一年的第幾天排），3D 唱片行整間店的封面一次載完。
 // 只處理已經公開的日期；抓過的封面存在 .cache/cover-px（GitHub Actions 會快取這個資料夾），之後只抓新的。
 // 任何一張抓不到或解不開都直接略過（標籤改用預設的金色），不會讓部署失敗；失敗原因依網站彙整印在部署紀錄裡。
 
@@ -15,6 +16,7 @@ const DATA_DIR = join(DIST, 'data');
 const OUT_DIR = join(DIST, 'cover-px');
 const CACHE_DIR = join('.cache', 'cover-px');
 const SIZE = 60; // 與 src/explore/coverPixels.js 的 COVER_SIZE 一致
+const THUMB = 32, COLUMNS = 20, ROWS = 19; // 年度縮圖，與 src/explore/coverPixels.js 一致
 const CONCURRENCY = 4;
 const TIMEOUT_MS = 15000;
 // Wikimedia 等網站要求請求帶上可辨識的身分與聯絡方式，否則會拒絕
@@ -66,7 +68,15 @@ mkdirSync(OUT_DIR, { recursive: true });
 mkdirSync(CACHE_DIR, { recursive: true });
 
 let made = 0, fetched = 0;
+const years = new Map(); // 年 → 這一年的縮圖（RGBA，沒有封面的格子是透明的）
 const failures = new Map(); // 「網站：原因」→ 張數
+const addThumb = async (date, px) => {
+    const year = date.slice(0, 4), day = (Date.parse(date) - Date.parse(`${year}-01-01`)) / 864e5;
+    const small = await sharp(Buffer.from(px, 'hex'), { raw: { width: SIZE, height: SIZE, channels: 3 } }).resize(THUMB, THUMB).ensureAlpha().raw().toBuffer();
+    if (!years.has(year)) years.set(year, Buffer.alloc(THUMB * COLUMNS * THUMB * ROWS * 4));
+    const left = day % COLUMNS * THUMB, top = Math.floor(day / COLUMNS) * THUMB, line = THUMB * 4;
+    for (let y = 0; y < THUMB; y++) small.copy(years.get(year), ((top + y) * THUMB * COLUMNS + left) * 4, y * line, (y + 1) * line);
+};
 const queue = [...entries];
 const worker = async () => {
     for (let entry = queue.shift(); entry; entry = queue.shift()) {
@@ -85,10 +95,15 @@ const worker = async () => {
             }
         }
         writeFileSync(join(OUT_DIR, `${entry.date}.json`), JSON.stringify({ size: SIZE, px }));
+        await addThumb(entry.date, px);
         made++;
     }
 };
 await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+
+for (const [year, data] of years) {
+    await sharp(data, { raw: { width: THUMB * COLUMNS, height: THUMB * ROWS, channels: 4 } }).webp({ quality: 88 }).toFile(join(OUT_DIR, `${year}.webp`));
+}
 
 const failed = [...failures.values()].reduce((a, b) => a + b, 0);
 console.log(`像素封面：${made} 張（新抓 ${fetched} 張，抓不到 ${failed} 張）`);
