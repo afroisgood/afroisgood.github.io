@@ -4,58 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>唱片行試作</title>
-<meta name="claude:search" content="JAZZ 365 唱片行整間店的立體試作：像素人物走在有吊燈、霓虹和雨夜窗景的小店裡，今年的唱片放在店面，往年一年一間房，從牆上的門走進去。可以用方向鍵或點地板走動、拖曳轉視角、縮放、用店內導覽跑到各區，也能換角色、切換黃昏。">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&display=swap">
+<meta name="claude:search" content="JAZZ 365 唱片行的立體試作：像素人物走在有吊燈、霓虹和雨夜窗景的小店裡，翻木箱裡的唱片、跟店長聊天請他推薦、把唱片放上唱盤看它轉。今年的唱片放在店面，往年一年一間房，從牆上的門走進去。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Playfair+Display:wght@700;900&family=Press+Start+2P&display=swap">
+<link rel="stylesheet" href="shop.css">
 <style>
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:#0c0a10;color:#f6e9d2;color-scheme:dark;font:16px/1.6 'Noto Serif TC','Songti TC','PMingLiU',serif;overflow:hidden}
-#shop{position:fixed;inset:0}
-[hidden]{display:none!important}
-header{position:fixed;left:20px;top:16px;pointer-events:none;text-shadow:0 2px 8px #000}
-h1{margin:0;font-size:22px;line-height:1.2;font-weight:700}
-header p{margin:4px 0 0;font-size:14px;color:#d8c4a2}
-#when{position:fixed;right:16px;top:14px;display:flex}
-#when button{min-height:40px;padding:0 14px;font-size:14px;border-radius:0;margin-left:-2px}
-nav{position:fixed;left:0;right:0;bottom:16px;display:flex;justify-content:center;gap:9px;flex-wrap:wrap;padding:0 12px;pointer-events:none}
-button{pointer-events:auto;min-height:44px;padding:0 16px;font:700 15px/1 inherit;font-family:inherit;color:#f6e9d2;background:#2b1a17;border:2px solid #b98a4e;border-radius:3px;box-shadow:0 3px 0 #120a0a,inset 0 1px 0 #6b4430;cursor:pointer;white-space:nowrap}
-button:hover{background:#432621}
-button:active{transform:translateY(2px);box-shadow:0 1px 0 #120a0a}
-button:focus-visible{outline:3px solid #7fd6cf;outline-offset:2px}
-button[aria-pressed=true],button[aria-expanded=true]{background:#b98a4e;color:#1c0f0c}
-#bubble{position:fixed;left:0;top:0;padding:0 12px;min-height:36px;font-size:14px;background:#f6e9d2;color:#1c0f0c;border-color:#1c0f0c;box-shadow:0 3px 0 #0008}
-#bubble kbd{font:700 12px/1 monospace;background:#1c0f0c;color:#f6e9d2;padding:2px 5px;margin-left:6px;border-radius:2px}
-@media(hover:none){#bubble kbd{display:none}}
-#guide{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);width:min(300px,calc(100% - 32px));max-height:min(420px,60vh);overflow:auto;background:#1b1118f5;border:2px solid #b98a4e;border-radius:4px;padding:6px;box-shadow:0 10px 30px #000a}
-#guide button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;background:none;border:0;box-shadow:none;text-align:left}
-#guide button:hover,#guide button:focus-visible{background:#432621}
-#guide small{font-weight:500;font-size:13px;color:#d8c4a2}
-#note{position:fixed;left:50%;top:78px;transform:translateX(-50%);background:#1b1118f2;border:2px solid #b98a4e;border-radius:4px;padding:9px 16px;font-size:15px;max-width:calc(100% - 32px);text-align:center}
-#card{position:fixed;left:50%;top:22%;margin:0;transform:translate(-50%,-8px);text-align:center;font-size:16px;color:#d8c4a2;text-shadow:0 2px 12px #000,0 0 30px #000;opacity:0;transition:opacity .5s,transform .5s;pointer-events:none;white-space:nowrap}
-#card b{display:block;font-size:44px;line-height:1.25;color:#f6e9d2}
-#card.on{opacity:1;transform:translate(-50%,0)}
-@media(prefers-reduced-motion:reduce){#card{transition:none}}
-#load{position:fixed;inset:0;display:grid;place-items:center;background:#0c0a10;transition:opacity .8s;padding:24px;text-align:center}
-#load.off{opacity:0;pointer-events:none}
-@media(max-width:600px){h1{font-size:18px}header{left:14px;top:12px}header p{font-size:13px;max-width:48vw}#when{right:10px;top:10px}#when button{padding:0 10px;font-size:13px}nav{gap:5px;padding:0 8px}nav button{padding:0 8px;font-size:13px}}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#0c0a10;color:#f2ece3;font:16px/1.7 'Noto Serif TC',serif;padding:24px;text-align:center;z-index:50}
 </style>
 </head>
 <body>
-<div id="shop"></div>
-<header><h1>唱片行試作</h1><p id="where">門口</p><p id="fps" hidden></p></header>
-<div id="when" role="group" aria-label="看哪一天的店"><button type="button" id="now" aria-pressed="false">今天</button><button type="button" id="jan" aria-pressed="true">明年一月</button><button type="button" id="later" aria-pressed="false">2029 年</button></div>
-<button id="bubble" type="button" hidden></button>
-<div id="guide" role="menu" aria-label="店內導覽" hidden></div>
-<p id="note" role="status" hidden></p>
-<p id="card" aria-live="polite"></p>
-<nav>
-<button id="turnL" type="button" aria-label="視角往左轉">⟲</button>
-<button id="turnR" type="button" aria-label="視角往右轉">⟳</button>
-<button id="places" type="button" aria-haspopup="menu" aria-expanded="false">店內導覽</button>
-<button id="whole" type="button" aria-pressed="false">看全店</button>
-<button id="who" type="button">換角色</button>
-<button id="mood" type="button">換成黃昏</button>
-</nav>
+<div id="root"></div>
 <div id="load">店裡正在開燈…</div>
 <script>
 // 載入失敗時直接說原因
@@ -63,7 +20,6 @@ const boot = { done: false, fail(text) { if (!boot.done) document.getElementById
 addEventListener('error', e => boot.fail(e.target?.tagName === 'SCRIPT' ? '程式沒有載入成功，請重新整理一次。' : '開場時出錯了：' + e.message), true);
 addEventListener('unhandledrejection', e => boot.fail('開場時出錯了：' + (e.reason?.message || e.reason)));
 setTimeout(() => boot.fail('還在準備，手機第一次開會比較久。超過一分鐘還沒好，請重新整理一次。'), 15000);
-if (!document.createElement('canvas').getContext('webgl2')) boot.fail('這個瀏覽器沒有開啟 3D 繪圖（WebGL），請改用 Chrome、Safari 或 Edge 開這個連結。');
 </script>
 <script type="module" src="shop.js"></script>
 </body>

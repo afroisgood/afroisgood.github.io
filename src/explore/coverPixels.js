@@ -17,6 +17,36 @@ const parse = (json) => {
     return Array.from({ length: COVER_SIZE * COVER_SIZE }, (_, i) => '#' + json.px.slice(i * 6, i * 6 + 6));
 };
 
+// 同一天只抓一次；抓過的結果留在 cache
+const loading = new Map();
+const fetchPixels = (date) => {
+    if (!loading.has(date)) {
+        loading.set(date, fetch(`/cover-px/${date}.json`)
+            .then(res => (res.ok ? res.json() : null))
+            .catch(() => null)
+            .then(json => {
+                const px = parse(json);
+                cache.set(date, px);
+                return px;
+            }));
+    }
+    return loading.get(date);
+};
+
+/** 這張唱片的像素封面畫成一張畫布（3D 版當貼圖用），沒有就 null */
+export const loadCoverCanvas = async (record) => {
+    const px = cache.has(record.date) ? cache.get(record.date) : await fetchPixels(record.date);
+    if (!px) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = COVER_SIZE;
+    const ctx = canvas.getContext('2d');
+    px.forEach((color, i) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(i % COVER_SIZE, Math.floor(i / COVER_SIZE), 1, 1);
+    });
+    return canvas;
+};
+
 /** 這一天封面的 COVER_SIZE×COVER_SIZE 顏色（由左上往右、往下），還沒載到或沒有時是 null */
 export const useCoverPixels = (date) => {
     const [loaded, setLoaded] = useState(() => ({ date, px: cache.get(date) ?? null }));
@@ -24,14 +54,7 @@ export const useCoverPixels = (date) => {
     useEffect(() => {
         if (!date || cache.has(date)) return;
         let cancelled = false;
-        fetch(`/cover-px/${date}.json`)
-            .then(res => (res.ok ? res.json() : null))
-            .catch(() => null)
-            .then(json => {
-                const px = parse(json);
-                cache.set(date, px);
-                if (!cancelled) setLoaded({ date, px });
-            });
+        fetchPixels(date).then(px => { if (!cancelled) setLoaded({ date, px }); });
         return () => { cancelled = true; };
     }, [date]);
 

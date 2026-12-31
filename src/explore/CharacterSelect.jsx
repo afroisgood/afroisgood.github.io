@@ -1,10 +1,14 @@
 // 進店前選角色：角色只差外觀，選好的會記在這台裝置上
 import { useState } from 'react';
 import { CHARACTERS } from './sprites';
+import { Figure } from './Figure';
 import { PixelSprite } from './PixelSprite';
 import { useWalkCycle } from './useWalkCycle';
 
-const CharacterCard = ({ character, selected, onSelect, onConfirm }) => {
+// solid：3D 版用店裡走動的那張人物圖，平面版用原本的像素圖
+const STEPS = { stride: 1, idle: 0, pass: 3 };
+
+const CharacterCard = ({ character, selected, onSelect, onConfirm, solid }) => {
     const frame = useWalkCycle(selected, 6);
     return (
         <button
@@ -15,7 +19,9 @@ const CharacterCard = ({ character, selected, onSelect, onConfirm }) => {
             className={'shop-char-card ' + (selected ? 'shop-char-card--selected' : '')}
         >
             <span className="shop-char-card__stage">
-                <PixelSprite character={character} frame={frame} scale={4} />
+                {solid
+                    ? <Figure who={character.id} frame={STEPS[frame]} scale={3} />
+                    : <PixelSprite character={character} frame={frame} scale={4} />}
             </span>
             <span className="shop-char-card__name">{character.name}</span>
             <span className="shop-pixel-text shop-char-card__tag">{character.tag}</span>
@@ -23,7 +29,7 @@ const CharacterCard = ({ character, selected, onSelect, onConfirm }) => {
     );
 };
 
-export const CharacterSelect = ({ initialId, onConfirm }) => {
+export const CharacterSelect = ({ initialId, onConfirm, solid = false }) => {
     const [selectedId, setSelectedId] = useState(initialId || CHARACTERS[0].id);
     const confirm = () => onConfirm(selectedId);
 
@@ -41,6 +47,7 @@ export const CharacterSelect = ({ initialId, onConfirm }) => {
                         selected={c.id === selectedId}
                         onSelect={setSelectedId}
                         onConfirm={confirm}
+                        solid={solid}
                     />
                 ))}
             </div>

@@ -1,10 +1,11 @@
 // 唱片行的唱盤畫面：從斜上方看的立體唱盤（唱盤整片用 CSS 3D 往後倒），放上唱盤時播過場
 // （手把唱片放上轉盤、拉唱臂落針），之後停在這裡播放，唱片在透視平面上轉。唱片中間的標籤是這張專輯的像素封面。
+// 3D 版（有 engine）時，左邊的唱盤由 shop3d/deckStage.js 畫，這裡只負責時間軸、按鈕和右邊的資訊；沒有 engine 就用下面的 SVG。
 // 畫在 160×112 格的座標裡（畫面取 118×104 格）。分三層：背景（桌面、地板、角色，不傾斜）、唱盤平面（傾斜）、音符。
 // 過場動畫用 CSS（index.css 的 .deck-cut-*），時間軸對照 CUT_MS。連續播放換下一張時，前面先加一段手把舊唱片拿走（.deck-swap-*，SWAP_MS）。
 // 播放中唱片轉、唱臂隨進度由外圈往內圈移，角色跟著音樂搖擺；暫停時唱片停住、角色站著，播完或無法播放時唱臂抬起。
 // 旁邊是唱片資訊、進度條、播放／上一張／下一張（同一櫃）、連續播放開關，以及回到店裡、閱讀這天。
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconPause, IconPlay, IconSkipBack, IconSkipForward } from '../components/Icons';
 import { formatTime, usePlaybackTime } from '../hooks/usePlaybackTime';
 import { formatRecordDate } from './crates';
@@ -125,7 +126,7 @@ const prefersReducedMotion = () => {
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 
 export const ShopDeck = ({
-    character, record, take, placing, swapFrom, enabled, onPlaced, onDeck,
+    engine = null, character, record, take, placing, swapFrom, enabled, onPlaced, onDeck,
     player, playerState, playerError,
     autoNext, onToggleAutoNext, skipping, stalled,
     onTogglePlay, onReplay, onPrev, onNext, onBack, onRead,
@@ -138,6 +139,7 @@ export const ShopDeck = ({
     const swapPx = useCoverPixels(swapFrom?.date);
     const swapping = placing && Boolean(swapFrom);
     const cutMs = CUT_MS + (swapping ? SWAP_MS : 0);
+    const stageRef = useRef(null);
     const handlersRef = useRef({});
 
     useEffect(() => { handlersRef.current = { onPlaced, onPrev, onNext, onBack }; });
@@ -194,6 +196,20 @@ export const ShopDeck = ({
     const armOnRecord = settled && onDeck && !playerError && [1, 2, 3].includes(playerState);
     const armAngle = armOnRecord ? ARM_OUTER_DEG + (ARM_INNER_DEG - ARM_OUTER_DEG) * progress : ARM_REST_DEG;
 
+    // 3D 版：店裡的畫布搬過來畫近看的唱盤，離開時還回去
+    useLayoutEffect(() => {
+        if (!engine) return;
+        engine.deck.open(stageRef.current);
+        return () => engine.deck.close();
+    }, [engine]);
+    const placeRef = useRef(null);
+    useLayoutEffect(() => { placeRef.current = { record, swap: Boolean(swapFrom), animate: placing }; });
+    useLayoutEffect(() => { engine?.deck.place(placeRef.current); }, [engine, take]);
+    useEffect(() => { if (!placing) engine?.deck.settle(); }, [engine, placing]);
+    useEffect(() => {
+        engine?.deck.set({ playing: settled && playing, onRecord: armOnRecord, progress });
+    }, [engine, settled, playing, armOnRecord, progress]);
+
     const status = swapping ? 'CHANGING…'
         : placing ? 'PLACING…'
         : unavailable ? 'UNAVAILABLE'
@@ -215,6 +231,7 @@ export const ShopDeck = ({
     const albumNote = record.albumNotes?.trim();
     const streamLinks = STREAM_LINKS.filter(l => record[l.key]);
 
+    // 平面版的背景：木板牆
     const planks = [];
     for (let y = 11; y < 76; y += 12) planks.push(<rect key={y} x={0} y={y} width={160} height={1} fill="#24160f" />);
     // 唱盤桌前面的地板，跟店裡一樣的格子
@@ -232,106 +249,110 @@ export const ShopDeck = ({
 
     return (
         <div className="shop-deck" role="dialog" aria-label={`唱盤：${record.artist}《${record.album}》`}>
-            {/* take 每放一次唱片就換，整個舞台重掛，過場動畫從頭播 */}
-            <div key={take} className={stageClass}>
-                {/* 固定比例的畫框：背景、唱盤平面、音符三層用同一套座標 */}
-                <div className="deck-frame">
-                    {/* 背景：桌面、地板、角色（不跟著傾斜） */}
-                    <svg className="deck-layer" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} shapeRendering="crispEdges" aria-hidden="true">
-                        <rect x={0} y={0} width={160} height={112} fill="#2a1a12" />
-                        {planks}
-                        <rect x={0} y={76} width={160} height={3} fill="#6b4630" />
-                        <rect x={0} y={79} width={160} height={3} fill="#4a2f22" />
-                        <rect x={0} y={82} width={160} height={30} fill="#d9c7a5" />
-                        {tiles}
-                        <ellipse cx={DANCER_X + 8} cy={DANCER_Y + 24} rx={7} ry={1.5} fill="#000" opacity={0.25} />
-                        <g className="deck-dancer-turn" style={{ transformOrigin: `${DANCER_X + 8}px ${DANCER_Y + 24}px` }}>
-                            <g className="deck-dancer-bob" style={{ transformOrigin: `${DANCER_X + 8}px ${DANCER_Y + 24}px` }}>
-                                <Runs runs={spriteRuns(character, dancing ? danceFrame : 'idle')} x={DANCER_X} y={DANCER_Y} />
-                            </g>
-                        </g>
-                    </svg>
-
-                    {/* 唱盤平面：整片往後倒成斜上方的視角（.deck-plane） */}
-                    <div className="deck-plane-wrap">
-                        <div
-                            className="deck-plane"
-                            style={{
-                                left: pct((PLANE.x - VIEW.x) / VIEW.w), top: pct((PLANE.y - VIEW.y) / VIEW.h),
-                                width: pct(PLANE.w / VIEW.w), height: pct(PLANE.h / VIEW.h),
-                                transformOrigin: `50% ${pct((DECK_FRONT_Y - PLANE.y) / PLANE.h)}`,
-                            }}
-                        >
-                            <svg className="deck-layer" viewBox={`${PLANE.x} ${PLANE.y} ${PLANE.w} ${PLANE.h}`} shapeRendering="crispEdges" aria-hidden="true">
-                                <rect x={32} y={12} width={96} height={60} fill={OUTLINE} />
-                                <rect x={33} y={13} width={94} height={58} fill="#6b4630" />
-                                <rect x={33} y={13} width={94} height={2} fill="#8a5a3a" />
-                                <rect x={33} y={68} width={94} height={3} fill="#4a2f22" />
-                                {disk(CX, CY, 27, OUTLINE, 'p0')}
-                                {disk(CX, CY, 26, '#3a3430', 'p1')}
-                                {disk(CX, CY, 24, '#2a2420', 'p2')}
-                                {disk(CX, CY, 2, '#9a948c', 'spindle')}
-                                <rect x={106} y={52} width={14} height={10} fill="#2a1a12" />
-                                <rect x={108} y={54} width={4} height={2} fill={playing ? '#e0bc68' : '#b4513a'} />
-                                <rect x={114} y={54} width={4} height={2} fill="#c8a048" />
-                                {disk(PIVOT_X, PIVOT_Y, 5, OUTLINE, 'b0')}
-                                {disk(PIVOT_X, PIVOT_Y, 4, '#9a948c', 'b1')}
-
-                                {/* 唱片放下前的影子 */}
-                                <ellipse className="deck-cut-shadow" cx={CX + 2} cy={CY + 4} rx={22} ry={21} fill="#000" />
-
-                                {/* 換下一張：手從左邊伸進來，拿起舊唱片往左收走 */}
-                                {swapping && (
-                                    <g className="deck-swap-carry">
-                                        <g className="deck-swap-lift"><Disc px={swapPx} /></g>
-                                        <g className="deck-swap-hand">
-                                            <Hand x={CX - 24 - 14} y={CY - 7} palette={character.palette} />
-                                        </g>
-                                    </g>
-                                )}
-
-                                {/* 手拿著唱片從左邊進來，放下後手退出去 */}
-                                <g className="deck-cut-carry">
-                                    <g className="deck-cut-lift">
-                                        <g className="deck-cut-spin">
-                                            <Disc px={coverPx} />
-                                        </g>
-                                    </g>
-                                    <g className="deck-cut-hand-out">
-                                        <Hand x={CX - 24 - 14} y={CY - 7} palette={character.palette} />
+            {/* take 每放一次唱片就換，整個舞台重掛，過場動畫從頭播（3D 版的動畫由 engine 播，不用重掛） */}
+            <div key={engine ? 'solid' : take} ref={stageRef} className={engine ? 'shop-deck__stage shop-deck__stage--3d' : stageClass}>
+                {!engine && (
+                    <>
+                        {/* 固定比例的畫框：背景、唱盤平面、音符三層用同一套座標 */}
+                        <div className="deck-frame">
+                            {/* 背景：桌面、地板、角色（不跟著傾斜） */}
+                            <svg className="deck-layer" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} shapeRendering="crispEdges" aria-hidden="true">
+                                <rect x={0} y={0} width={160} height={112} fill="#2a1a12" />
+                                {planks}
+                                <rect x={0} y={76} width={160} height={3} fill="#6b4630" />
+                                <rect x={0} y={79} width={160} height={3} fill="#4a2f22" />
+                                <rect x={0} y={82} width={160} height={30} fill="#d9c7a5" />
+                                {tiles}
+                                <ellipse cx={DANCER_X + 8} cy={DANCER_Y + 24} rx={7} ry={1.5} fill="#000" opacity={0.25} />
+                                <g className="deck-dancer-turn" style={{ transformOrigin: `${DANCER_X + 8}px ${DANCER_Y + 24}px` }}>
+                                    <g className="deck-dancer-bob" style={{ transformOrigin: `${DANCER_X + 8}px ${DANCER_Y + 24}px` }}>
+                                        <Runs runs={spriteRuns(character, dancing ? danceFrame : 'idle')} x={DANCER_X} y={DANCER_Y} />
                                     </g>
                                 </g>
-
-                                {/* 唱臂：過場時另一隻手把它推到唱片外圈；之後隨播放進度往內圈移 */}
-                                <g className="deck-cut-arm" style={settled ? { transform: `rotate(${armAngle}deg)` } : undefined}>
-                                    <rect x={PIVOT_X - 1} y={PIVOT_Y} width={2} height={38} fill="#c9c3b8" />
-                                    <rect x={PIVOT_X} y={PIVOT_Y} width={1} height={38} fill="#9a948c" />
-                                    <rect x={PIVOT_X - 3} y={PIVOT_Y + 37} width={6} height={7} fill="#2a2420" />
-                                    <rect x={PIVOT_X - 2} y={PIVOT_Y + 38} width={4} height={2} fill="#c8a048" />
-                                    <rect x={PIVOT_X - 1} y={PIVOT_Y + 44} width={2} height={2} fill="#9a948c" />
-                                    <g className="deck-cut-hand2">
-                                        <Hand x={PIVOT_X + 1} y={PIVOT_Y + 34} palette={character.palette} flip />
-                                    </g>
-                                </g>
-                                {disk(PIVOT_X, PIVOT_Y, 2, '#4a4440', 'cap')}
-
-                                <g className="deck-cut-note deck-cut-note--1"><Note x={CX - 10} y={CY - 16} /></g>
-                                <g className="deck-cut-note deck-cut-note--2"><Note x={CX + 4} y={CY - 14} /></g>
                             </svg>
-                            {/* 底座前側面：傾斜後露出來的厚度 */}
-                            <div
-                                className="deck-plane__front"
-                                style={{ left: pct((32 - PLANE.x) / PLANE.w), width: pct(96 / PLANE.w), top: pct((DECK_FRONT_Y - PLANE.y) / PLANE.h) }}
-                            />
-                        </div>
-                    </div>
 
-                    {/* 播放中的音符：不跟著傾斜，從傾斜後的唱片上方冒出來 */}
-                    <svg className="deck-layer deck-layer--notes" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} shapeRendering="crispEdges" aria-hidden="true">
-                        <g className="deck-pnote deck-pnote--1"><Note x={CX - 12} y={CY + 2} /></g>
-                        <g className="deck-pnote deck-pnote--2"><Note x={CX + 4} y={CY + 4} /></g>
-                    </svg>
-                </div>
+                            {/* 唱盤平面：整片往後倒成斜上方的視角（.deck-plane） */}
+                            <div className="deck-plane-wrap">
+                                <div
+                                    className="deck-plane"
+                                    style={{
+                                        left: pct((PLANE.x - VIEW.x) / VIEW.w), top: pct((PLANE.y - VIEW.y) / VIEW.h),
+                                        width: pct(PLANE.w / VIEW.w), height: pct(PLANE.h / VIEW.h),
+                                        transformOrigin: `50% ${pct((DECK_FRONT_Y - PLANE.y) / PLANE.h)}`,
+                                    }}
+                                >
+                                    <svg className="deck-layer" viewBox={`${PLANE.x} ${PLANE.y} ${PLANE.w} ${PLANE.h}`} shapeRendering="crispEdges" aria-hidden="true">
+                                        <rect x={32} y={12} width={96} height={60} fill={OUTLINE} />
+                                        <rect x={33} y={13} width={94} height={58} fill="#6b4630" />
+                                        <rect x={33} y={13} width={94} height={2} fill="#8a5a3a" />
+                                        <rect x={33} y={68} width={94} height={3} fill="#4a2f22" />
+                                        {disk(CX, CY, 27, OUTLINE, 'p0')}
+                                        {disk(CX, CY, 26, '#3a3430', 'p1')}
+                                        {disk(CX, CY, 24, '#2a2420', 'p2')}
+                                        {disk(CX, CY, 2, '#9a948c', 'spindle')}
+                                        <rect x={106} y={52} width={14} height={10} fill="#2a1a12" />
+                                        <rect x={108} y={54} width={4} height={2} fill={playing ? '#e0bc68' : '#b4513a'} />
+                                        <rect x={114} y={54} width={4} height={2} fill="#c8a048" />
+                                        {disk(PIVOT_X, PIVOT_Y, 5, OUTLINE, 'b0')}
+                                        {disk(PIVOT_X, PIVOT_Y, 4, '#9a948c', 'b1')}
+
+                                        {/* 唱片放下前的影子 */}
+                                        <ellipse className="deck-cut-shadow" cx={CX + 2} cy={CY + 4} rx={22} ry={21} fill="#000" />
+
+                                        {/* 換下一張：手從左邊伸進來，拿起舊唱片往左收走 */}
+                                        {swapping && (
+                                            <g className="deck-swap-carry">
+                                                <g className="deck-swap-lift"><Disc px={swapPx} /></g>
+                                                <g className="deck-swap-hand">
+                                                    <Hand x={CX - 24 - 14} y={CY - 7} palette={character.palette} />
+                                                </g>
+                                            </g>
+                                        )}
+
+                                        {/* 手拿著唱片從左邊進來，放下後手退出去 */}
+                                        <g className="deck-cut-carry">
+                                            <g className="deck-cut-lift">
+                                                <g className="deck-cut-spin">
+                                                    <Disc px={coverPx} />
+                                                </g>
+                                            </g>
+                                            <g className="deck-cut-hand-out">
+                                                <Hand x={CX - 24 - 14} y={CY - 7} palette={character.palette} />
+                                            </g>
+                                        </g>
+
+                                        {/* 唱臂：過場時另一隻手把它推到唱片外圈；之後隨播放進度往內圈移 */}
+                                        <g className="deck-cut-arm" style={settled ? { transform: `rotate(${armAngle}deg)` } : undefined}>
+                                            <rect x={PIVOT_X - 1} y={PIVOT_Y} width={2} height={38} fill="#c9c3b8" />
+                                            <rect x={PIVOT_X} y={PIVOT_Y} width={1} height={38} fill="#9a948c" />
+                                            <rect x={PIVOT_X - 3} y={PIVOT_Y + 37} width={6} height={7} fill="#2a2420" />
+                                            <rect x={PIVOT_X - 2} y={PIVOT_Y + 38} width={4} height={2} fill="#c8a048" />
+                                            <rect x={PIVOT_X - 1} y={PIVOT_Y + 44} width={2} height={2} fill="#9a948c" />
+                                            <g className="deck-cut-hand2">
+                                                <Hand x={PIVOT_X + 1} y={PIVOT_Y + 34} palette={character.palette} flip />
+                                            </g>
+                                        </g>
+                                        {disk(PIVOT_X, PIVOT_Y, 2, '#4a4440', 'cap')}
+
+                                        <g className="deck-cut-note deck-cut-note--1"><Note x={CX - 10} y={CY - 16} /></g>
+                                        <g className="deck-cut-note deck-cut-note--2"><Note x={CX + 4} y={CY - 14} /></g>
+                                    </svg>
+                                    {/* 底座前側面：傾斜後露出來的厚度 */}
+                                    <div
+                                        className="deck-plane__front"
+                                        style={{ left: pct((32 - PLANE.x) / PLANE.w), width: pct(96 / PLANE.w), top: pct((DECK_FRONT_Y - PLANE.y) / PLANE.h) }}
+                                    />
+                                </div>
+                            </div>
+
+                            {/* 播放中的音符：不跟著傾斜，從傾斜後的唱片上方冒出來 */}
+                            <svg className="deck-layer deck-layer--notes" viewBox={`${VIEW.x} ${VIEW.y} ${VIEW.w} ${VIEW.h}`} shapeRendering="crispEdges" aria-hidden="true">
+                                <g className="deck-pnote deck-pnote--1"><Note x={CX - 12} y={CY + 2} /></g>
+                                <g className="deck-pnote deck-pnote--2"><Note x={CX + 4} y={CY + 4} /></g>
+                            </svg>
+                        </div>
+                    </>
+                )}
                 {settled && stalled && onDeck && !playing && !unavailable && (
                     <button type="button" className="shop-btn shop-btn--primary shop-deck__resume" onClick={onTogglePlay}>
                         <IconPlay size={16} /> 繼續播放

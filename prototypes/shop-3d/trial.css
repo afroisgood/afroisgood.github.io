@@ -1,0 +1,29 @@
+/* 試作頁的外框：上面一條標題和日期，下面整塊都是唱片行 */
+html, body { height: 100%; }
+body { background: #1c1410; color-scheme: dark; }
+#root { min-height: 100%; }
+.trial-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; padding: 0 14px; background: #140d0a; border-bottom: 2px solid #000; }
+.trial-head h1 { margin: 0; font: 700 18px/1.2 'Noto Serif TC', serif; letter-spacing: 0.08em; color: #f2ece3; white-space: nowrap; }
+.trial-days { display: flex; gap: 6px; }
+.trial-days .shop-btn { min-height: 38px; box-shadow: none; padding: 0 12px; }
+.trial-days .shop-btn[aria-pressed="true"] { background: #c8a048; border-color: #c8a048; color: #1c1410; }
+.shop-root { min-height: calc(100dvh - 60px); }
+.shop-room--3d, .shop-room { height: calc(100dvh - 60px - 82px); min-height: 340px; }
+.shop-hud { padding-bottom: 12px; }
+.shop-root--3d .crate-browser img, .shop-talk__cover img { image-rendering: pixelated; } /* 試作頁的封面只有 60×60 */
+.crate-browser, .shop-talk { padding-bottom: 24px; }
+.trial-mini { position: fixed; left: 12px; top: 72px; z-index: 4; display: flex; align-items: center; gap: 10px; max-width: min(340px, calc(100vw - 24px)); padding: 8px 14px 8px 8px; background: rgba(20, 13, 10, 0.92); border: 2px solid #c8a048; color: #d9cbb4; font: 13px/1.4 'Noto Serif TC', serif; }
+.trial-mini p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trial-mini b { display: block; overflow: hidden; text-overflow: ellipsis; color: #fff2d8; }
+.trial-mini .shop-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.trial-note { position: fixed; left: 50%; top: 72px; transform: translateX(-50%); z-index: 20; margin: 0; width: max-content; max-width: calc(100vw - 28px); box-sizing: border-box; padding: 10px 16px; background: #fde68a; color: #1c1410; border: 2px solid #1c1410; box-shadow: 4px 4px 0 #000; font: 700 14px/1.6 'Noto Serif TC', serif; }
+@media (max-width: 599px) {
+    .trial-head { height: 54px; padding: 0 10px; }
+    .trial-head h1 { font-size: 15px; letter-spacing: 0.02em; }
+    .trial-days { gap: 4px; }
+    .trial-days .shop-btn { padding: 0 8px; font-size: 12px; letter-spacing: 0; }
+    .shop-root { min-height: calc(100dvh - 54px); }
+    .shop-room--3d, .shop-room { height: calc(100dvh - 54px - 122px); }
+    .trial-mini { top: 64px; }
+    .trial-note { top: 64px; }
+}

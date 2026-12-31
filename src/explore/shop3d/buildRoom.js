@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CRATE, COUNTER, DOOR } from '../roomLayout.js';
 import { bake } from './bake.js';
-import { between, canvas, createMaterials, drawText, glow, lerp, pick, plain, rnd, reseed, shade, textCells, textWidth, texture } from './pixels.js';
+import { between, canvas, coverCanvas, createMaterials, drawText, glow, lerp, patternOf, pick, plain, rnd, reseed, shade, textCells, textWidth, texture } from './pixels.js';
 import { themeOf } from './themes.js';
 
 export const UNIT = 60;
@@ -158,8 +158,23 @@ export const buildRoom = ({ id, label: roomLabel, count, room, pieces, crates, c
     { const p = { parent: group(.2, top, .28, 0, desk) }, cup = plain('#efe4d0', .35); cyl(.1, .08, .015, cup, 0, .01, 0, p); cyl(.058, .045, .09, cup, 0, .06, 0, p); add(new THREE.CircleGeometry(.05, 16), plain('#2a130b', .15), 0, .106, 0, { ...p, rx: -Math.PI / 2, cast: false }); add(new THREE.TorusGeometry(.028, .009, 6, 12), cup, .066, .06, 0, p); }
     for (let i = 0; i < 6; i++) sleeve(i + 1, .5, -1.76 + between(-.015, .015), top + .012 + i * .022, between(-.02, .02), { parent: desk, rx: -Math.PI / 2, rz: between(-.14, .14) });
     const steam = live(add(new THREE.PlaneGeometry(.22, .5), new THREE.ShaderMaterial({ uniforms: steamU, transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform float time;void main(){vec2 p=floor(u*vec2(9.,20.))/vec2(9.,20.);float s=sin(p.y*9.-time*2.)*.16*p.y+sin(p.y*17.-time*3.1)*.07*p.y;float a=(1.-smoothstep(0.,.17,abs(p.x-.5-s)))*clamp(1.-p.y,0.,1.)*smoothstep(0.,.12,p.y);gl_FragColor=vec4(1.,.93,.84,a*.34);}' }), CX + .2, top + .36, CZ + .28, { cast: false, receive: false }));
+    // 現在放的這張：唱盤中間的標籤、立著的封套、櫃台上方的燈箱吊牌，都由 now(record, 封面) 換上去
+    const face = new THREE.MeshStandardMaterial({ roughness: .6 }), tagDisc = live(add(new THREE.CircleGeometry(.093, 24), face, 0, .0445, 0, { parent: platter, rx: -Math.PI / 2, cast: false })), front = live(group(-.42, top, .08, .12, desk));
+    { const m = add(new THREE.PlaneGeometry(.56, .56), face, 0, .3, 0, { parent: front, rx: -.2, cast: false }); m.translateZ(.0115); }
+    const [board, bg] = canvas(272, 88), lit = texture(board, { soft: true }), sign = live(group(CX - .15, 2.78, CZ + .1)), S = { parent: sign, cast: false };
+    box(2.52, .92, .1, M.trim, 0, 0, 0, S); add(new THREE.PlaneGeometry(2.38, .77), new THREE.MeshBasicMaterial({ map: lit }), 0, .46, .056, { ...S, receive: false }); for (const k of [-1, 1]) cyl(.01, .01, H + .6 - 3.7, M.black, k * 1.05, .92 + (H + .6 - 3.7) / 2, 0, { ...S, seg: 5 });
+    const fitText = (text, w) => { if (bg.measureText(text).width <= w) return text; let t = text; while (t && bg.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trimEnd() + '…'; };
+    let worn = null; const now = (record, img) => {
+      const cover = record ? img ?? coverCanvas(patternOf(record)) : null; tagDisc.visible = front.visible = !!record; if (cover) { worn?.dispose(); face.needsUpdate = !worn; face.map = worn = texture(cover); }
+      bg.fillStyle = '#1b1210'; bg.fillRect(0, 0, 272, 88); bg.fillStyle = '#2c1c16'; bg.fillRect(4, 4, 264, 80); bg.imageSmoothingEnabled = false;
+      if (cover) { bg.fillStyle = '#f3e3bf'; bg.fillRect(10, 10, 68, 68); bg.drawImage(cover, 12, 12, 64, 64); } else { bg.fillStyle = '#0d0a0c'; bg.beginPath(); bg.arc(44, 44, 32, 0, 7); bg.fill(); bg.strokeStyle = '#3b3138'; for (const r of [27, 22, 17]) { bg.beginPath(); bg.arc(44, 44, r, 0, 7); bg.stroke(); } bg.fillStyle = '#e8a33a'; bg.beginPath(); bg.arc(44, 44, 11, 0, 7); bg.fill(); bg.fillStyle = '#1b1210'; bg.fillRect(42, 42, 4, 4); }
+      drawText(bg, record ? 'NOW PLAYING' : 'ON THE DECK', 90, 14, '#ffb24d', 2); bg.textBaseline = 'alphabetic'; bg.fillStyle = '#fff2d8';
+      if (record) { bg.font = "700 21px 'Playfair Display','Noto Serif TC',serif"; bg.fillText(fitText(record.album, 172), 90, 55); bg.font = "700 14px 'Noto Serif TC',serif"; bg.fillStyle = '#d9bf95'; bg.fillText(fitText(record.artist, 172), 90, 75); } else { bg.font = "700 20px 'Noto Serif TC',serif"; bg.fillText('挑一張放上唱盤', 90, 60); }
+      lit.needsUpdate = true;
+    };
+    now(null);
     const keeper = { x: X(room.keeper.x), y: .32, z: X(room.keeper.z) }; box(1.5, .3, .7, M.shelf, keeper.x, 0, keeper.z);
-    return { platter, arm, steam, keeper };
+    return { platter, arm, steam, keeper, sign, now };
   };
   const desk = shop ? buildCounter() : null;
 
@@ -231,9 +246,10 @@ export const buildRoom = ({ id, label: roomLabel, count, room, pieces, crates, c
 
   /* ── 合併：整間店、四面牆、每塊吊牌、唱盤各自併成幾塊 ── */
   scene.updateMatrixWorld(true);
+  if (desk) signs.push(desk.sign);
   bake(scene, shared); [back, left, right, front, ...signs, ...(desk ? [desk.platter, desk.arm] : [])].forEach(g => bake(g, shared));
 
   // 只有店面有的（店長、唱盤、熱氣、貓），往年的房間是 null
   return { HW, HD, theme, walls: [back, left, right, front], heroes, signs, lamps, cones, steamU, skyU, neon, openMat, lampLook: { inner, bulbM, coneU }, window: { z: -winX }, signX,
-    platter: null, arm: null, steam: null, keeper: null, ...desk, deck: shop ? { x: CX - 1.12, y: top, z: CZ } : null, cat: shop ? { x: -HW + .82, y: .5, z: HD - 2.1 } : null };
+    platter: null, arm: null, steam: null, keeper: null, now: null, ...desk, deck: shop ? { x: CX - 1.12, y: top, z: CZ } : null, cat: shop ? { x: -HW + .82, y: .5, z: HD - 2.1 } : null };
 };

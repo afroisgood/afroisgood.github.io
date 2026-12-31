@@ -1,11 +1,12 @@
 // 跟店長說話：店長遞一張唱片，可以直接放上唱盤，或請他再推薦一張
 import { useEffect, useRef } from 'react';
 import { SHOPKEEPER } from './sprites';
+import { Figure } from './Figure';
 import { PixelSprite } from './PixelSprite';
 import { Cover } from './CrateBrowser';
 import { formatRecordDate, getYouTubeId } from './crates';
 
-export const ShopTalk = ({ talk, enabled, nowPlayingDate, canRecommend, onPlay, onRead, onAnother, onClose }) => {
+export const ShopTalk = ({ talk, solid = false, enabled, nowPlayingDate, canRecommend, onPlay, onRead, onAnother, onClose }) => {
     const { record, line, quoteLabel, quote } = talk;
     const onDeck = nowPlayingDate === record.date;
     const canPlay = Boolean(getYouTubeId(record.youtube));
@@ -34,7 +35,9 @@ export const ShopTalk = ({ talk, enabled, nowPlayingDate, canRecommend, onPlay, 
             <div className="shop-talk__box">
                 <div className="shop-talk__head">
                     <span className="shop-talk__portrait">
-                        <PixelSprite character={SHOPKEEPER} scale={3} flip style={{ marginTop: 6 }} />
+                        {solid
+                            ? <Figure who="keeper" scale={3} style={{ marginTop: -4 }} />
+                            : <PixelSprite character={SHOPKEEPER} scale={3} flip style={{ marginTop: 6 }} />}
                     </span>
                     <div className="shop-talk__speech">
                         <p className="shop-pixel-text shop-talk__name">SHOPKEEPER</p>

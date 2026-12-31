@@ -1,8 +1,10 @@
 // 探索模式「唱片行」：選角色 → 在店裡走動 → 翻唱片櫃（或跟櫃台的店長說話，讓他遞一張）→ 放上唱盤，停在像素唱盤畫面播放
+// 店面有兩種畫法：3D 版（ShopRoom3D）和平面版（ShopRoom）。裝置跑得動就用 3D，跑不動、載不到或中途出錯就自動換成平面版；
+// 翻唱片、店長、唱盤的邏輯兩邊共用
 // 連續播放開著時，一張播完自動換同一櫃的下一張：在唱盤畫面上會演「拿走舊唱片、放上新唱片」，回到店裡逛時只換歌
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { findCharacter } from './sprites';
-import { buildCrates, shuffled, getYouTubeId, sortNewestFirst } from './crates';
+import { buildCrates, buildRooms, shuffled, getYouTubeId, sortNewestFirst } from './crates';
 import { talkFor, todayRecord, recommend } from './shopkeeper';
 import { formatDateString } from '../utils/dateUtils';
 import { CharacterSelect } from './CharacterSelect';
@@ -10,6 +12,8 @@ import { ShopRoom } from './ShopRoom';
 import { CrateBrowser } from './CrateBrowser';
 import { ShopTalk } from './ShopTalk';
 import { ShopDeck } from './ShopDeck';
+import { can3D } from './can3D';
+import { plankImage } from './shop3d/draw';
 
 const CHARACTER_KEY = 'jazz365_shop_character';
 const AUTO_NEXT_KEY = 'jazz365_shop_auto_next';
@@ -46,6 +50,8 @@ const ShopMode = ({
     data, active, interactive, nowPlaying, isVinylSpinning,
     player, playerState, playerError, onTogglePlay,
     onStartPlay, onPlay, onRead, onDeckOpenChange,
+    view = 'auto', // '3d'、'flat' 指定用哪一種畫法（試作頁和測試用）
+    onFlat, // 從 3D 換成平面版時通知（試作頁用）
 }) => {
     const [characterId, setCharacterId] = useState(loadCharacterId);
     const [choosing, setChoosing] = useState(() => !findCharacter(characterId));
@@ -57,7 +63,26 @@ const ShopMode = ({
     const [stalled, setStalled] = useState(false);
     const [talk, setTalk] = useState(null); // 跟店長說話：{ record, line, quoteLabel, quote }
     const takeRef = useRef(0);
+    const [solid, setSolid] = useState(() => (view === 'auto' ? can3D() : view === '3d')); // 用 3D 版
+    const [Room3D, setRoom3D] = useState(null); // 3D 版的程式比較大，要用才下載
+    const [engine, setEngine] = useState(null);
+    const goFlat = useCallback((why) => {
+        console.warn('唱片行改用平面版：', why);
+        setEngine(null);
+        setSolid(false);
+        onFlat?.(why);
+    }, [onFlat]);
+    useEffect(() => {
+        if (!solid) return;
+        let cancelled = false;
+        import('./ShopRoom3D')
+            .then(m => { if (!cancelled) setRoom3D(() => m.ShopRoom3D); })
+            .catch(err => { if (!cancelled) goFlat(err); });
+        return () => { cancelled = true; };
+    }, [solid, goFlat]);
     const crates = useMemo(() => buildCrates(data), [data]);
+    const rooms = useMemo(() => buildRooms(data), [data]);
+    const woodStyle = useMemo(() => (solid ? { '--shop-wood': `url(${plankImage('#8a5a36')})`, '--shop-wood-dark': `url(${plankImage('#3a231a')})` } : undefined), [solid]);
     const allRecords = useMemo(() => sortNewestFirst(data), [data]);
     const character = findCharacter(characterId);
     const nowDate = nowPlaying?.date ?? null;
@@ -198,6 +223,9 @@ const ShopMode = ({
     const prevIdx = deck ? playableIndex(queue, deck.record.date, -1) : -1;
     const nextIdx = deck ? playableIndex(queue, deck.record.date, 1) : -1;
 
+    // 3D 版的唱盤上看得到舊的那張，換的時候先演收回封套
+    const switchTo = (idx) => placeRecord(queue[idx], engine ? { swapFrom: deck.record } : {});
+
     // 回到店裡：唱片櫃翻到正在播的這張
     const closeDeck = () => {
         const idx = open?.records.findIndex(r => r.date === deck?.record.date) ?? -1;
@@ -205,10 +233,12 @@ const ShopMode = ({
         setDeck(null);
     };
 
-    if (choosing || !character) {
+    const rootClass = 'shop-root' + (solid ? ' shop-root--3d' : '');
+    // 平面版換角色時把店收起來；3D 版的店留在後面，選好回來還站在原地
+    if (!character || (choosing && !solid)) {
         return (
-            <div className="shop-root">
-                <CharacterSelect initialId={characterId} onConfirm={confirmCharacter} />
+            <div className={rootClass} style={woodStyle}>
+                <CharacterSelect initialId={characterId} onConfirm={confirmCharacter} solid={solid} />
             </div>
         );
     }
@@ -223,17 +253,41 @@ const ShopMode = ({
     }
 
     return (
-        <div className="shop-root">
-            <ShopRoom
-                character={character}
-                crates={crates}
-                enabled={interactive && !open && !talk}
-                onOpenCrate={openCrate}
-                onTalk={startTalk}
-                onChangeCharacter={() => setChoosing(true)}
-                nowPlaying={nowPlaying}
-                isVinylSpinning={isVinylSpinning}
-            />
+        <div className={rootClass} style={woodStyle}>
+            {!solid ? (
+                <ShopRoom
+                    character={character}
+                    crates={crates}
+                    enabled={interactive && !open && !talk}
+                    onOpenCrate={openCrate}
+                    onTalk={startTalk}
+                    onChangeCharacter={() => setChoosing(true)}
+                    nowPlaying={nowPlaying}
+                    isVinylSpinning={isVinylSpinning}
+                />
+            ) : Room3D ? (
+                <Room3D
+                    character={character}
+                    rooms={rooms}
+                    records={allRecords}
+                    active={active && !choosing && (!open || Boolean(deck))}
+                    enabled={interactive && !open && !talk && !deck && !choosing}
+                    onOpenCrate={openCrate}
+                    onTalk={startTalk}
+                    onChangeCharacter={() => setChoosing(true)}
+                    nowPlaying={nowPlaying}
+                    isVinylSpinning={isVinylSpinning}
+                    onEngine={setEngine}
+                    onFail={goFlat}
+                />
+            ) : (
+                <div className="shop-room shop-room--3d"><p className="shop-room__loading">店裡正在開燈…</p></div>
+            )}
+            {choosing && (
+                <div className="shop-overlay">
+                    <CharacterSelect initialId={characterId} onConfirm={confirmCharacter} solid={solid} />
+                </div>
+            )}
             {open && (
                 <CrateBrowser
                     key={open.crate.id + ':' + (open.startIndex ?? 0)}
@@ -252,6 +306,7 @@ const ShopMode = ({
             {talk && (
                 <ShopTalk
                     talk={talk}
+                    solid={solid}
                     enabled={interactive && !deck}
                     nowPlayingDate={nowDate}
                     canRecommend={canRecommend}
@@ -263,6 +318,8 @@ const ShopMode = ({
             )}
             {deck && (
                 <ShopDeck
+                    key={engine ? '3d' : 'flat'}
+                    engine={engine}
                     character={character}
                     record={deck.record}
                     take={deck.take}
@@ -280,8 +337,8 @@ const ShopMode = ({
                     stalled={stalled}
                     onTogglePlay={togglePlay}
                     onReplay={() => placeRecord(deck.record)}
-                    onPrev={prevIdx >= 0 ? () => placeRecord(queue[prevIdx]) : null}
-                    onNext={nextIdx >= 0 ? () => placeRecord(queue[nextIdx]) : null}
+                    onPrev={prevIdx >= 0 ? () => switchTo(prevIdx) : null}
+                    onNext={nextIdx >= 0 ? () => switchTo(nextIdx) : null}
                     onBack={closeDeck}
                     onRead={() => onRead(deck.record)}
                 />

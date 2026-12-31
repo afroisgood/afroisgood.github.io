@@ -9,8 +9,10 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { CRATE, DOOR, blockedAt, findPath, nearestFree, tallWalls } from '../roomLayout.js';
 import { UNIT, buildRoom } from './buildRoom.js';
 import { createCovers } from './covers.js';
-import { catFrames, createActor, guestFrames, keeperFrames } from './people.js';
-import { canvas, clamp, lerp, texture } from './pixels.js';
+import { createDeckStage } from './deckStage.js';
+import { catFrames, guestFrames, keeperFrames } from './figures.js';
+import { createActor } from './people.js';
+import { canvas, clamp, lerp, patternOf, texture } from './pixels.js';
 import { planRoom } from './planRoom.js';
 
 const SPEED = 165;         // 每秒走幾個版面單位
@@ -24,10 +26,11 @@ const DIRS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
 /**
  * mount：放畫布的元素；rooms：crates.js 的 buildRooms 排好的房間，每間再加上 posters（牆上要放的唱片）和 featured（櫃台上立著的那張）；
  * character：角色 id；start：{ room, x, z }，沒有就從店門口開始；loadCover(record) 回傳畫得進畫布的封面圖；
- * on：{ frame(info), crate(i), keeper(), room(id), ready(), pace(info) }
+ * inPage：放在會捲動的頁面裡，滾輪和手指上下滑留給頁面捲動；
+ * on：{ frame(info), crate(i), keeper(), room(id), ready(), pace(info), fail(原因) }。fail 是這台裝置畫不出來（或慢到不能玩），外面要改用平面版
  */
-export const createShop3D = ({ mount, rooms, character, loadCover, calm = false, touch = false, start = null, on = {} }) => {
-  const byId = new Map(rooms.map(r => [r.id, r]));
+export const createShop3D = ({ mount, rooms, character, loadCover, calm = false, touch = false, inPage = false, start = null, on = {} }) => {
+  let byId = new Map(rooms.map(r => [r.id, r])), home = mount, who = character;
   // 現在這間房：進門時由 enter 整組換掉
   let spec, room, world = null, covers, R, HW, HD, boxes, gates;
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#0c0a10');
@@ -63,7 +66,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   /* ── 畫布與後製 ── */
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }), el = renderer.domElement;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-  el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none'; mount.prepend(el);
+  el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:' + (inPage ? 'pan-y' : 'none'); mount.prepend(el);
   const camera = new THREE.PerspectiveCamera(24, 1, 1, 90);
   // 只有畫店面的這張需要抗鋸齒，後面的光暈和模糊用普通的就好
   const shop = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 }), composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
@@ -91,13 +94,15 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   const view = { az: Math.PI / 4, el: .5, dist: 0 }, want = { az: Math.PI / 4, el: .5, zoom: 0 }, target = new THREE.Vector3(), tan = Math.tan(camera.fov * Math.PI / 360);
   // 平常的鏡頭距離和看得到整間房的距離，跟畫面比例、房間大小有關
   const fit = () => { const across = W / V > 1 ? 13 : lerp(6, 13, clamp((W / V - .45) / .55, 0, 1)), all = (HW + HD) * 1.3; near = Math.max(across / (2 * tan * camera.aspect), 8.4 / (2 * tan)); far = Math.max(near, all / (2 * tan * camera.aspect), all * .6 / (2 * tan)); };
-  const resize = () => { W = Math.max(1, mount.clientWidth); V = Math.max(1, mount.clientHeight); renderer.setPixelRatio(ratio); renderer.setSize(W, V, false); composer.setPixelRatio(ratio); composer.setSize(W, V); shop.setSize(Math.floor(W * ratio), Math.floor(V * ratio)); camera.aspect = W / V; camera.updateProjectionMatrix(); tilt.uniforms.res.value.set(W * ratio, V * ratio);
-    if (world) fit(); };
+  const resize = () => { if (!home.clientWidth || !home.clientHeight) return; W = home.clientWidth; V = home.clientHeight; renderer.setPixelRatio(ratio); renderer.setSize(W, V, false); composer.setPixelRatio(ratio); composer.setSize(W, V); shop.setSize(Math.floor(W * ratio), Math.floor(V * ratio)); camera.aspect = W / V; camera.updateProjectionMatrix(); tilt.uniforms.res.value.set(W * ratio, V * ratio);
+    if (world) fit(); if (world && !raf && seen) paint(0); };
   const setLevel = n => { level = n; ratio = Math.max(Math.min(sharp, .65), sharp * LEVELS[n][0]); if (shop.samples !== LEVELS[n][1]) { shop.samples = LEVELS[n][1]; shop.dispose(); } resize(); };
   // 每 40 格（或 1.5 秒）算一次平均；一路調到底也沒變快，代表不是畫質的問題（例如省電模式鎖在 30 格），就調回最漂亮的
-  const pace = { sum: 0, n: 0, first: 0, done: false };
+  const pace = { sum: 0, n: 0, first: 0, slow: 0, done: false };
   const watchPace = raw => { if (raw > 1.5) { pace.sum = pace.n = 0; return; } pace.sum += raw; if (++pace.n < 40 && (pace.n < 6 || pace.sum < 1.5)) return; const avg = pace.sum / pace.n; pace.sum = pace.n = 0;
     on.pace?.({ fps: Math.round(1 / avg), level: 4 - level, w: el.width, h: el.height, calls, ...renderer.info.memory });
+    // 畫質已經調到底還是每秒不到 9 格，連續三次：這台裝置跑不動
+    if ((level === 3 || pace.done) && avg > .11) { if (++pace.slow >= 3) return fail('slow'); } else pace.slow = 0;
     if (pace.done || avg < .021) return; if (!level) pace.first = avg; if (level < 3) setLevel(level + 1); else { pace.done = true; if (avg > pace.first * .9) setLevel(0); } };
   let shown = 0, calls = 0; // shown：這間房畫了幾格
   // 影子：走動時每格更新，站著時輪流慢慢更新
@@ -135,7 +140,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   const tearDown = old => { old.covers.dispose(); old.world.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }); }); old.world.removeFromParent(); };
   // 照這間房的大小和吊燈位置重新打光
   const relight = () => {
-    key.angle = Math.atan(Math.max(HW, HD) * 1.45 / 15); key.updateMatrixWorld(); key.target.updateMatrixWorld(); key.shadow.updateMatrices(key); const [c, g] = canvas(256, 256), cam = key.shadow.camera, v = new THREE.Vector3(); g.fillStyle = 'rgb(66,60,58)'; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'lighter';
+    key.position.set(0, 15, 1.2); key.target.position.set(0, 0, 0); key.angle = Math.atan(Math.max(HW, HD) * 1.45 / 15); key.updateMatrixWorld(); key.target.updateMatrixWorld(); key.shadow.updateMatrices(key); const [c, g] = canvas(256, 256), cam = key.shadow.camera, v = new THREE.Vector3(); g.fillStyle = 'rgb(66,60,58)'; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'lighter';
     const spot = (x, y, z) => { v.set(x, y, z).project(cam); return [(v.x * .5 + .5) * 256, (.5 - v.y * .5) * 256]; };
     for (const [x, , z] of R.lamps) { const [a, b] = spot(x, .4, z), [e] = spot(x + 2.7, .4, z), rad = Math.abs(e - a), r = g.createRadialGradient(a, b, 0, a, b, rad); r.addColorStop(0, 'rgba(255,255,255,.95)'); r.addColorStop(.35, 'rgba(255,255,255,.62)'); r.addColorStop(.75, 'rgba(255,255,255,.16)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(a - rad, b - rad, rad * 2, rad * 2); }
     key.map?.dispose(); key.map = texture(c, { soft: true });
@@ -150,19 +155,23 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     boxes = room.crates.map(s => new THREE.Box3(new THREE.Vector3(lift(s.x - CRATE.w / 2), 0, lift(s.z - CRATE.d / 2)), new THREE.Vector3(lift(s.x + CRATE.w / 2), 1.65, lift(s.z + CRATE.d / 2))));
     gates = room.doors.map(d => new THREE.Box3().setFromPoints([new THREE.Vector3(d.side * (HW - .5), 0, lift(d.z) - .95), new THREE.Vector3(d.side * (HW + 1), 2.9, lift(d.z) + .95)]));
     if (old) tearDown(old); // 新的搭好才拆舊的，顯示卡編好的程式可以接著用
-    relight();
-    boss.mesh.visible = !!R.keeper; if (R.keeper) boss.mesh.position.copy(R.keeper); cat.mesh.visible = !!R.cat; if (R.cat) cat.mesh.position.copy(R.cat);
+    if (R.keeper) boss.mesh.position.copy(R.keeper); if (R.cat) cat.mesh.position.copy(R.cat); R.now?.(now, nowArt); dress();
     // 從走過來的那扇門進來；用導覽直接跳過來的，就從右邊的門進來
     const door = room.doors.find(d => d.to === from) ?? (id === 'shop' ? null : room.doors.find(d => d.side > 0)), spot = at && !blockedAt(room, at.x, at.z) ? at : door ? { x: door.side * (room.w / 2 - 54), z: door.z } : room.start;
     pos.x = spot.x; pos.z = spot.z; path = null; shown = 0; nearCrate = -1; atCounter = false; pace.sum = pace.n = 0;
     if (door && !at) { face(-door.side, 0); walkTo({ x: door.side * (room.w / 2 - 104), z: door.z }); }
     fit(); place(true); target.copy(v3);
   };
+  // 店裡和近看的唱盤用同一個場景、同一組燈：看哪一邊就只留哪一邊
+  const dress = () => { const room = !deckOn; world.visible = you.mesh.visible = blob.visible = dust.visible = room; boss.mesh.visible = room && !!R.keeper; cat.mesh.visible = room && !!R.cat; if (stage) stage.world.visible = deckOn; if (deckOn) { notes.forEach(n => { n.visible = false; }); stage.light(lights); } else relight(); };
   const leave = (to, then = null, from = spec.id) => {
     if (leaving) return; leaving = true; path = null; el.style.transition = `opacity ${FADE}ms`; el.style.opacity = 0;
     setTimeout(() => { if (dead) return; enter(to, { from }); leaving = false; last = performance.now(); on.room?.(to); then?.(); }, FADE + 30);
   };
   /** 去某一間房的某個地方：what 是 'counter'、第幾箱、或 null（只是過去看看） */
+  // 換了資料（往年的唱片晚一點才載到）：現在這間有變才重搭，人留在原地
+  const shape = r => [r.newer, r.older, ...r.crates.map(c => c.id + c.records.length)].join();
+  const setRooms = next => { const old = byId.get(spec.id); byId = new Map(next.map(r => [r.id, r])); const same = byId.get(spec.id); if (!same) { if (!leaving) leave(next[0].id); } else if (shape(same) !== shape(old)) enter(spec.id, { at: { x: pos.x, z: pos.z } }); else spec = same; };
   const visit = (id, what = null) => { const go = () => { if (what === 'counter') walkTo(room.counter.stand, null, { rush: true, look: true }); else if (what !== null) walkTo(room.crates[what].stand, null, { rush: true, look: true }); }; if (id === spec.id) go(); else leave(id, go, null); };
 
   /* ── 點擊、拖曳、縮放 ── */
@@ -173,17 +182,14 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   const slide = e => { if (!fingers.has(e.pointerId)) { if (!touch) el.style.cursor = aim(e) === -1 ? 'grab' : 'pointer'; return; } fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { const d = spread(); want.zoom = clamp(want.zoom - (d - pinch) / 260, 0, 1); pinch = d; return; } if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 8) drag.moved = true; if (drag.moved) { want.az = drag.az - dx * .005; want.el = clamp(drag.el + dy * .003, .36, .95); } };
   const drop = e => { fingers.delete(e.pointerId); drag = null; };
   const up = e => { const d = drag; drop(e); if (!d || d.moved || !state.enabled) return; const hit = aim(e); if (hit === 'keeper') return toKeeper(); if (hit.to) return toDoor(hit); if (hit >= 0) return toCrate(hit); const p = ray.ray.intersectPlane(ground, v3); if (p) walkTo(nearestFree(room, p.x * UNIT, p.z * UNIT)); };
-  const wheel = e => { e.preventDefault(); want.zoom = clamp(want.zoom + e.deltaY * .0012, 0, 1); };
+  const wheel = e => { if (inPage && !e.ctrlKey) return; e.preventDefault(); want.zoom = clamp(want.zoom + e.deltaY * .0012, 0, 1); };
   el.addEventListener('pointerdown', down); el.addEventListener('pointermove', slide); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', drop); el.addEventListener('wheel', wheel, { passive: false });
 
   /* ── 每一格 ── */
-  const cA = new THREE.Color(), cB = new THREE.Color(), rise = [1, 1, 1, 1]; let last = performance.now(), T = 0, duskK = 0, spin = 0, raf = 0, dead = false, seen = false;
+  const cA = new THREE.Color(), cB = new THREE.Color(), rise = [1, 1, 1, 1]; let last = performance.now(), T = 0, duskK = 0, spin = 0, raf = 0, dead = false, failed = false, seen = false, stage = null, deckOn = false, now = null, nowArt = null; const look = new THREE.Vector3(), lights = { hemi, key, moon, neonLight, fills, follow, facing: facing3 };
   const place = snap => { view.az = snap ? want.az : view.az; view.dist = snap ? lerp(near, far, want.zoom) : view.dist; const k = 1 - want.zoom, lim = (v, half) => clamp(v, -half, half); v3.set(lim(lift(pos.x), HW - 3) * .84 * k, lerp(1.25, .5, want.zoom), lim(lift(pos.z) - .7, HD - 3) * .84 * k); };
-  const tick = now => {
-    raf = requestAnimationFrame(tick); if (document.hidden) { last = now; return; }
-    const raw = (now - last) / 1000, dt = Math.min(.05, raw), ease = k => 1 - Math.exp(-dt * k), t = calm ? 0 : T; last = now; T += dt; shown++;
-    if (shown > 12) watchPace(raw);
-    step(dt); const beat = state.playing ? (T * 1.75) % 1 : 1; duskK = lerp(duskK, state.dusk ? 1 : 0, ease(2.2));
+  const roomFrame = dt => {
+    const ease = k => 1 - Math.exp(-dt * k), t = calm ? 0 : T; step(dt); const beat = state.playing ? (T * 1.75) % 1 : 1; duskK = lerp(duskK, state.dusk ? 1 : 0, ease(2.2));
     place(false); target.lerp(v3, calm ? 1 : ease(3.2)); view.az = lerp(view.az, want.az, calm ? 1 : ease(5)); view.el = lerp(view.el, want.el, ease(5)); view.dist = lerp(view.dist, lerp(near, far, want.zoom), calm ? 1 : ease(4));
     const az = view.az + Math.sin(t * .22) * .012; camera.position.set(target.x + Math.sin(az) * Math.cos(view.el) * view.dist, target.y + Math.sin(view.el) * view.dist, target.z + Math.cos(az) * Math.cos(view.el) * view.dist); camera.lookAt(target);
     // 朝鏡頭的牆降下去
@@ -193,7 +199,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     atCounter = nearCrate < 0 && !!room.counter && Math.hypot(pos.x - room.counter.stand.x, pos.z - room.counter.stand.z) < REACH + 10;
     R.heroes.forEach((h, i) => { h.up = lerp(h.up, i === nearCrate && !walking ? 1 : 0, ease(9)); h.hero.forEach(({ mesh, y }, j) => { mesh.position.y = y + h.up * (.2 + (j ? .06 : 0)); }); });
     // 人物
-    you.mesh.position.set(lift(pos.x), 0, lift(pos.z)); blob.position.x = lift(pos.x); blob.position.z = lift(pos.z); actors.forEach(a => { a.mesh.rotation.y = az; }); follow.position.set(lift(pos.x) + Math.sin(az) * 1.9 + Math.cos(az) * .7, 2.5, lift(pos.z) + Math.cos(az) * 1.9 - Math.sin(az) * .7); facing3.position.set(target.x + Math.sin(az - .5), target.y + .75, target.z + Math.cos(az - .5)); facing3.target.position.copy(target); facing3.intensity = lerp(1.15, 1.5, duskK); blob.rotation.z = az; you.mesh.scale.x = dir === 'side' ? facing : 1; you.show(dir + (walking ? Math.floor(walkT) % 4 : 0));
+    you.mesh.position.set(lift(pos.x), 0, lift(pos.z)); blob.position.x = lift(pos.x); blob.position.z = lift(pos.z); actors.forEach(a => { a.mesh.rotation.y = az; }); follow.intensity = 5; follow.position.set(lift(pos.x) + Math.sin(az) * 1.9 + Math.cos(az) * .7, 2.5, lift(pos.z) + Math.cos(az) * 1.9 - Math.sin(az) * .7); facing3.position.set(target.x + Math.sin(az - .5), target.y + .75, target.z + Math.cos(az - .5)); facing3.target.position.copy(target); facing3.intensity = lerp(1.15, 1.5, duskK); blob.rotation.z = az; you.mesh.scale.x = dir === 'side' ? facing : 1; you.show(dir + (walking ? Math.floor(walkT) % 4 : 0));
     const nod = state.playing ? beat < .45 : t % 3.4 > 3.1, wipe = Math.floor(t * (state.playing ? 1.75 : 2.4)) % 2; boss.show(!state.playing && t % 4.7 < .14 ? 'z' : ['a', 'b', 'c', 'd'][(nod ? 1 : 0) + wipe * 2]); cat.show(t % 7 > 6.4 ? 'c' : t % 3 < 1.5 ? 'a' : 'b');
     // 唱盤、喇叭、音符、熱氣、吊牌
     spin = lerp(spin, state.playing ? 3.5 : 0, ease(1.8)); if (R.platter) { R.platter.rotation.y -= spin * dt; R.arm.rotation.y = lerp(R.arm.rotation.y, state.playing ? -.62 : .05, ease(2.6)); } const kick = state.playing ? Math.exp(-beat * 6) : 0; R.cones.forEach(c => { c.scale.setScalar(1 + kick * .08); });
@@ -207,10 +213,39 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     fills.forEach(l => { const keep = order.includes(l.userData.at); l.intensity = lerp(l.intensity, keep ? FILL * lerp(1, .7, duskK) : 0, shown < 3 ? 1 : ease(5)); if (!keep && l.intensity < .4 && free.length) { l.userData.at = free.shift(); const [x, y, z] = R.lamps[l.userData.at]; l.position.set(x, y - .45, z); l.intensity = shown < 3 ? FILL : 0; } });
     dustSeed.forEach(([x, y, z, p], i) => { dustPos[i * 3] = x * (HW - .4) + Math.sin(t * .16 + p) * .35; dustPos[i * 3 + 1] = (y + t * .018 + Math.sin(t * .3 + p * 2) * .1) % 3.6; dustPos[i * 3 + 2] = z * (HD - .4) + Math.cos(t * .13 + p) * .35; }); dustGeo.attributes.position.needsUpdate = true;
     covers.refresh(shown);
-    castShadows(walking || rise.some(k => k > 0 && k < 1) || R.heroes.some(h => h.up > .02 && h.up < .98)); draw(dt); calls = renderer.info.render.calls;
-    if ((shown === 2 || shown === 20) && bloom.enabled && looksBlack()) { bloom.enabled = tilt.enabled = false; draw(dt); }
+    castShadows(walking || rise.some(k => k > 0 && k < 1) || R.heroes.some(h => h.up > .02 && h.up < .98)); draw(dt);
     v3.set(lift(pos.x), 1.95, lift(pos.z)).project(camera); on.frame?.({ room: spec.id, crate: nearCrate, counter: atCounter, walking, x: (v3.x * .5 + .5) * W, y: (.5 - v3.y * .5) * V, atDoor: spec.id === 'shop' && pos.z > room.d / 2 - 210, pos });
-    if (shown === 2) { el.style.opacity = 1; if (!seen) { seen = true; on.ready?.(); } }
+  };
+  // 近看的唱盤：直的畫面看唱盤，寬的畫面連封套和擴大機都看得到
+  const deckFrame = dt => {
+    const across = lerp(5.6, 10.6, clamp((camera.aspect - .8) / .9, 0, 1)), dist = Math.max(across / (2 * tan * camera.aspect), 7.3 / (2 * tan)), az = calm ? .1 : .1 + Math.sin(T * .2) * .03, up = .56;
+    look.set(.1, 1.02, -.6); camera.position.set(look.x + Math.sin(az) * Math.cos(up) * dist, look.y + Math.sin(up) * dist, look.z + Math.cos(az) * Math.cos(up) * dist); camera.lookAt(look);
+    castShadows(stage.tick(dt, T, calm)); draw(dt);
+  };
+  const paint = dt => (deckOn ? deckFrame : roomFrame)(dt);
+  const fail = why => { if (dead || failed) return; failed = true; cancelAnimationFrame(raf); raf = 0; on.fail?.(why); };
+  const tick = now => {
+    raf = requestAnimationFrame(tick); if (document.hidden) { last = now; return; }
+    const raw = (now - last) / 1000; last = now; const dt = Math.min(deckOn ? .25 : .05, raw); T += dt; shown++; // 放唱片的過場照真實時間走，慢的裝置才對得上 ShopDeck 的時間軸
+    try {
+      if (shown > 12) watchPace(raw); if (failed) return;
+      paint(dt); calls = renderer.info.render.calls;
+      if ((shown === 2 || shown === 20) && bloom.enabled && looksBlack()) { bloom.enabled = tilt.enabled = false; draw(dt); }
+      if (shown === 2) { el.style.opacity = 1; if (!seen) { seen = true; on.ready?.(); } }
+      if (shown === 40 && !stage) { stage = createDeckStage(scene, who); stage.dancer.warm(renderer); renderer.setRenderTarget(shop); renderer.compile(stage.world, camera, scene); } // 趁還沒有人放唱片，先把唱盤準備好
+    } catch (e) { fail(e); }
+  };
+  const lost = e => { e.preventDefault(); fail('lost'); }; el.addEventListener('webglcontextlost', lost);
+
+  /* ── 唱盤畫面 ── */
+  // 把畫布搬到另一個元素裡：不用開第二個 3D 畫面
+  const dock = to => { watch.unobserve(home); home = to; el.style.transition = 'none'; el.style.opacity = 1; to.prepend(el); watch.observe(to); resize(); shown = 0; pace.sum = pace.n = 0; if (raf) try { paint(0); } catch (e) { fail(e); } };
+  let turnNo = 0; const deck = {
+    open: to => { stage ??= createDeckStage(scene, who); deckOn = true; el.style.cursor = 'default'; key.map?.dispose(); dress(); dock(to); },
+    close: () => { if (dead || !deckOn) return; deckOn = false; dress(); dock(mount); },
+    /** 放一張上去。swap：連續播放，先把舊的收起來；animate 為 false 就直接放好 */
+    place: ({ record, swap = false, animate = true }) => { const mine = ++turnNo, n = patternOf(record); stage.place({ n, swap, animate }); Promise.resolve(loadCover?.(record)).catch(() => null).then(img => { if (img && !dead && mine === turnNo) stage.cover(img, n); }); },
+    settle: () => stage?.settle(), set: v => stage?.set(v),
   };
   const watch = new ResizeObserver(resize); watch.observe(mount); resize(); { const id = byId.has(start?.room) ? start.room : rooms[0].id; enter(id, { at: start && start.room === id ? start : null }); } actors.forEach(a => a.warm(renderer)); raf = requestAnimationFrame(tick);
 
@@ -220,8 +255,13 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     walkTo, toCrate, toKeeper, toDoor, visit,
     turn: n => { want.az = (Math.round((want.az - Math.PI / 4) / QUARTER) + n) * QUARTER + Math.PI / 4; },
     zoom: z => { want.zoom = z; }, get zoomed() { return want.zoom; }, get at() { return { room: spec.id, ...pos }; },
+    deck, setRooms,
+    /** 現在放的是哪一張（沒有就 null）：吊牌、唱盤標籤、立著的封套跟著換 */
+    setNow: record => { if (record?.date === now?.date) return; now = record; nowArt = null; R.now?.(now, null); if (record) Promise.resolve(loadCover?.(record)).catch(() => null).then(img => { if (img && !dead && now === record) { nowArt = img; R.now?.(now, img); } }); },
+    /** 看不到的時候停下來不畫，省電 */
+    setActive: v => { if (dead || failed || v === !!raf) return; if (v) { last = performance.now(); pace.sum = pace.n = 0; raf = requestAnimationFrame(tick); } else { cancelAnimationFrame(raf); raf = 0; for (const k in hold) hold[k] = false; } },
     setPlaying: v => { state.playing = v; }, setDusk: v => { state.dusk = v; }, setEnabled: v => { state.enabled = v; if (!v) { path = null; for (const k in hold) hold[k] = false; } },
-    setCharacter: id => you.setFrames(guestFrames(id)),
-    dispose: () => { if (dead) return; dead = true; cancelAnimationFrame(raf); watch.disconnect(); tearDown({ world, covers }); actors.forEach(a => a.dispose()); scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }); o.shadow?.map?.dispose(); }); shop.dispose(); composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); el.remove(); },
+    setCharacter: id => { who = id; you.setFrames(guestFrames(id)); stage?.dancer.setFrames(guestFrames(id)); },
+    dispose: () => { if (dead) return; dead = true; cancelAnimationFrame(raf); el.removeEventListener('webglcontextlost', lost); watch.disconnect(); tearDown({ world, covers }); actors.forEach(a => a.dispose()); stage?.dispose(); scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }); o.shadow?.map?.dispose(); }); shop.dispose(); composer.dispose(); renderer.dispose(); if (!failed) renderer.forceContextLoss(); el.remove(); },
   };
 };
