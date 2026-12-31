@@ -120,6 +120,7 @@ const Trial = () => {
         <>
             <header className="trial-head">
                 <h1>唱片行試作</h1>
+                <Pace />
                 <div role="group" aria-label="看哪一天的店" className="trial-days">
                     {DAYS.map(([id, name]) => <button key={id} type="button" className="shop-btn" aria-pressed={day === id} onClick={() => setDay(id)}>{name}</button>)}
                 </div>
@@ -152,6 +153,24 @@ const Trial = () => {
             {note && <p className="trial-note" role="status">{note}</p>}
         </>
     );
+};
+
+// 右上角的小字：每秒幾格、畫質第幾級、哪一張顯示卡。卡的時候看這行就知道原因
+const Pace = () => {
+    const [text, setText] = useState('');
+    useEffect(() => {
+        let gpu = '';
+        const onPace = ({ target, detail: d }) => {
+            if (!gpu) {
+                const gl = target.getContext('webgl2'), info = gl.getExtension('WEBGL_debug_renderer_info');
+                gpu = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).replace(/^ANGLE \((?:[^,]*, )?/, '').replace(/ \(0x.*| Direct3D.*|, .*|\)$/, '').replace(/^ANGLE \w+ Renderer: /, '');
+            }
+            setText(`每秒 ${d.fps} 格・畫質 ${d.level}/${d.of}・${d.w}×${d.h}${d.gpu ? `・${d.gpu.toFixed(1)} 毫秒` : ''}・${gpu}`);
+        };
+        window.addEventListener('shop-pace', onPace);
+        return () => window.removeEventListener('shop-pace', onPace);
+    }, []);
+    return <p className="trial-pace">{text}</p>;
 };
 
 const image = new Image();

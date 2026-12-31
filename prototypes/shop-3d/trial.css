@@ -4,7 +4,8 @@ body { background: #1c1410; color-scheme: dark; }
 #root { min-height: 100%; }
 .trial-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 60px; padding: 0 14px; background: #140d0a; border-bottom: 2px solid #000; }
 .trial-head h1 { margin: 0; font: 700 18px/1.2 'Noto Serif TC', serif; letter-spacing: 0.08em; color: #f2ece3; white-space: nowrap; }
-.trial-days { display: flex; gap: 6px; }
+.trial-pace { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #b9a58c; font-variant-numeric: tabular-nums; }
+.trial-days { display: flex; flex: none; gap: 6px; }
 .trial-days .shop-btn { min-height: 38px; box-shadow: none; padding: 0 12px; }
 .trial-days .shop-btn[aria-pressed="true"] { background: #c8a048; border-color: #c8a048; color: #1c1410; }
 .shop-root { min-height: calc(100dvh - 60px); }
@@ -20,6 +21,7 @@ body { background: #1c1410; color-scheme: dark; }
 @media (max-width: 599px) {
     .trial-head { height: 54px; padding: 0 10px; }
     .trial-head h1 { font-size: 15px; letter-spacing: 0.02em; }
+    .trial-pace { position: fixed; left: 10px; right: 10px; top: 57px; z-index: 3; font-size: 11px; text-shadow: 0 1px 2px #000; pointer-events: none; }
     .trial-days { gap: 4px; }
     .trial-days .shop-btn { padding: 0 8px; font-size: 12px; letter-spacing: 0; }
     .shop-root { min-height: calc(100dvh - 54px); }

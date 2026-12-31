@@ -2,10 +2,7 @@
 // 一次只搭一間房：走進門就把畫面變暗、換成隔壁那間，房間再多也不會變慢。
 // 走路的座標跟 roomLayout.js 一樣（版面單位），畫的時候除以 UNIT。
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import './savings.js';
 import { CRATE, DOOR, blockedAt, findPath, nearestFree, tallWalls } from '../roomLayout.js';
 import { UNIT, buildRoom } from './buildRoom.js';
 import { createCovers } from './covers.js';
@@ -14,6 +11,7 @@ import { catFrames, guestFrames, keeperFrames } from './figures.js';
 import { createActor } from './people.js';
 import { canvas, clamp, lerp, patternOf, texture } from './pixels.js';
 import { planRoom } from './planRoom.js';
+import { createScreen } from './screen.js';
 
 const SPEED = 165;         // 每秒走幾個版面單位
 const RUSH_SECONDS = 1.1;  // 店內導覽：再遠也大約這麼久跑到
@@ -27,7 +25,7 @@ const DIRS = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
  * mount：放畫布的元素；rooms：crates.js 的 buildRooms 排好的房間，每間再加上 posters（牆上要放的唱片）和 featured（櫃台上立著的那張）；
  * character：角色 id；start：{ room, x, z }，沒有就從店門口開始；loadCover(record) 回傳畫得進畫布的封面圖；
  * inPage：放在會捲動的頁面裡，滾輪和手指上下滑留給頁面捲動；
- * on：{ frame(info), crate(i), keeper(), room(id), ready(), pace(info), fail(原因) }。fail 是這台裝置畫不出來（或慢到不能玩），外面要改用平面版
+ * on：{ frame(info), crate(i), keeper(), room(id), ready(), fail(原因) }。fail 是這台裝置畫不出來（或慢到不能玩），外面要改用平面版
  */
 export const createShop3D = ({ mount, rooms, character, loadCover, calm = false, touch = false, inPage = false, start = null, on = {} }) => {
   let byId = new Map(rooms.map(r => [r.id, r])), home = mount, who = character;
@@ -68,46 +66,44 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
   el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:' + (inPage ? 'pan-y' : 'none'); mount.prepend(el);
   const camera = new THREE.PerspectiveCamera(24, 1, 1, 90);
-  // 只有畫店面的這張需要抗鋸齒，後面的光暈和模糊用普通的就好
-  const shop = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 }), composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
   renderer.info.autoReset = false;
-  const flat = 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
-  // 有些顯示卡會在個別像素算出 NaN 或無限大，光暈會把它暈成一整片黑：先用旁邊的像素補起來，太亮的也壓住
-  const clean = new ShaderPass({ uniforms: { shop: { value: null } }, vertexShader: flat, fragmentShader: `uniform sampler2D shop;
-    bool broken(float v){return (floatBitsToUint(v)&0x7f800000u)==0x7f800000u||abs(v)>1000.;}
-    vec4 get(ivec2 p){vec3 c=texelFetch(shop,clamp(p,ivec2(0),textureSize(shop,0)-1),0).rgb;if(broken(c.r)||broken(c.g)||broken(c.b))return vec4(0.);return vec4(clamp(c,0.,48.),1.);}
-    void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 c=get(p);for(int r=1;r<=4&&c.a<.5;r++)c=get(p+ivec2(r,0))+get(p-ivec2(r,0))+get(p+ivec2(0,r))+get(p-ivec2(0,r));gl_FragColor=vec4(c.a>0.?c.rgb/c.a:vec3(0.),1.);}` });
-  clean.uniforms.shop.value = shop.texture;
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .4, .55, .95);
-  // 移軸模糊：上下兩端失焦，看起來像小模型
-  const tilt = new ShaderPass({ uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse;uniform vec2 res;
-    void main(){float r=smoothstep(.24,.66,abs(u.y-.5))*res.y*.010;vec3 c=texture2D(tDiffuse,u).rgb;
-    if(r>.4){vec3 s=c;float n=1.;for(int i=1;i<20;i++){float a=float(i)*2.39996,q=sqrt(float(i)/20.)*r;s+=min(texture2D(tDiffuse,u+vec2(cos(a),sin(a))*q/res).rgb,vec3(6.));n+=1.;}c=s/n;}
-    vec2 v=(u-.5)*vec2(1.05,1.);c*=1.-smoothstep(.36,.9,length(v))*.7;gl_FragColor=vec4(c,1.);}` });
-  [clean, bloom, tilt, new OutputPass()].forEach(p => composer.addPass(p));
-  const draw = dt => { renderer.info.reset(); renderer.setRenderTarget(shop); renderer.clear(); renderer.render(scene, camera); composer.render(dt); };
+  const screen = createScreen(renderer, 2), draw = () => { renderer.info.reset(); screen.draw(scene, camera); };
+  // 顯示程式交給顯示卡在背景編好再開始畫，才不會卡住整個網頁；編過的留著，下次走進同一種房間就不用重編
+  let cooking = null, since = 0; const kept = new Map(), props = m => renderer.properties.get(m);
+  const cook = (what, scene) => { renderer.setRenderTarget(screen.shop); return renderer.compile(what, camera, scene); };
+  const cooked = set => { for (const m of set) if (props(m).currentProgram && !props(m).currentProgram.isReady()) return false; return true; };
+  const retire = m => { m.map?.dispose(); m.normalMap?.dispose(); let fresh = false; for (const k of props(m).programs?.keys() ?? []) if (!kept.has(k)) { kept.set(k, m); fresh = true; } if (!fresh) m.dispose(); };
 
   /* ── 鏡頭與畫質 ── */
-  // 畫質分四級：解析度倍率、抗鋸齒、走動時每格更新幾張影子
-  const LEVELS = [[1, touch ? 2 : 4, 2], [.85, touch ? 2 : 4, 1], [.72, 2, 1], [.6, 2, 1]], sharp = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5);
-  let level = 0, ratio = sharp, W = 1, V = 1, near = 14, far = 30;
+  // 畫質分級：最多畫幾百萬個像素、抗鋸齒。螢幕再大，要算的量也有上限
+  const LEVELS = touch ? [[1.6, 2], [1.1, 2], [.8, 2], [.55, 2], [.35, 0]] : [[3.2, 4], [2.1, 4], [1.4, 2], [.95, 2], [.65, 2], [.42, 0]], START = touch ? 1 : 2, LAST = LEVELS.length - 1, sharp = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5);
+  let level = START, W = 1, V = 1, near = 14, far = 30;
+  const ratioAt = n => Math.min(sharp, Math.sqrt(LEVELS[n][0] * 1e6 / (W * V)));
   const view = { az: Math.PI / 4, el: .5, dist: 0 }, want = { az: Math.PI / 4, el: .5, zoom: 0 }, target = new THREE.Vector3(), tan = Math.tan(camera.fov * Math.PI / 360);
   // 平常的鏡頭距離和看得到整間房的距離，跟畫面比例、房間大小有關
   const fit = () => { const across = W / V > 1 ? 13 : lerp(6, 13, clamp((W / V - .45) / .55, 0, 1)), all = (HW + HD) * 1.3; near = Math.max(across / (2 * tan * camera.aspect), 8.4 / (2 * tan)); far = Math.max(near, all / (2 * tan * camera.aspect), all * .6 / (2 * tan)); };
-  const resize = () => { if (!home.clientWidth || !home.clientHeight) return; W = home.clientWidth; V = home.clientHeight; renderer.setPixelRatio(ratio); renderer.setSize(W, V, false); composer.setPixelRatio(ratio); composer.setSize(W, V); shop.setSize(Math.floor(W * ratio), Math.floor(V * ratio)); camera.aspect = W / V; camera.updateProjectionMatrix(); tilt.uniforms.res.value.set(W * ratio, V * ratio);
+  const resize = () => { if (!home.clientWidth || !home.clientHeight) return; W = home.clientWidth; V = home.clientHeight; const ratio = ratioAt(level); renderer.setPixelRatio(ratio); renderer.setSize(W, V, false); screen.resize(el.width, el.height, LEVELS[level][1]); camera.aspect = W / V; camera.updateProjectionMatrix();
     if (world) fit(); if (world && !raf && seen) paint(0); };
-  const setLevel = n => { level = n; ratio = Math.max(Math.min(sharp, .65), sharp * LEVELS[n][0]); if (shop.samples !== LEVELS[n][1]) { shop.samples = LEVELS[n][1]; shop.dispose(); } resize(); };
-  // 每 40 格（或 1.5 秒）算一次平均；一路調到底也沒變快，代表不是畫質的問題（例如省電模式鎖在 30 格），就調回最漂亮的
-  const pace = { sum: 0, n: 0, first: 0, slow: 0, done: false };
-  const watchPace = raw => { if (raw > 1.5) { pace.sum = pace.n = 0; return; } pace.sum += raw; if (++pace.n < 40 && (pace.n < 6 || pace.sum < 1.5)) return; const avg = pace.sum / pace.n; pace.sum = pace.n = 0;
-    on.pace?.({ fps: Math.round(1 / avg), level: 4 - level, w: el.width, h: el.height, calls, ...renderer.info.memory });
+  const setLevel = n => { level = n; pace.sum = pace.n = 0; pace.gpu.length = 0; resize(); };
+  // 顯示卡實際花多久畫一格（只有部分瀏覽器量得到）：用來判斷還有沒有餘力畫得更細
+  const gl = renderer.getContext(), clock = gl.getExtension('EXT_disjoint_timer_query_webgl2'); let asked = null;
+  const timed = f => { if (!clock || asked || shown % 6) return f(); asked = gl.createQuery(); gl.beginQuery(clock.TIME_ELAPSED_EXT, asked); try { f(); } finally { gl.endQuery(clock.TIME_ELAPSED_EXT); } };
+  const readClock = () => { if (!asked || !gl.getQueryParameter(asked, gl.QUERY_RESULT_AVAILABLE)) return; if (!gl.getParameter(clock.GPU_DISJOINT_EXT)) pace.gpu.push(gl.getQueryParameter(asked, gl.QUERY_RESULT) / 1e6); gl.deleteQuery(asked); asked = null; };
+  // 每 30 格（或 1.2 秒）算一次平均。不順就照差多少一次降到位；順而且顯示卡很閒才往上加
+  const pace = { sum: 0, n: 0, first: 0, slow: 0, calm: 0, gpu: [], done: 0, top: 0 };
+  const watchPace = raw => { if (raw > 1.5) { pace.sum = pace.n = 0; return; } pace.sum += raw; if (++pace.n < 30 && (pace.n < 6 || pace.sum < 1.2)) return; const avg = pace.sum / pace.n, gpu = pace.gpu.length ? pace.gpu.sort((a, b) => a - b)[pace.gpu.length >> 1] : null; pace.sum = pace.n = 0; pace.gpu.length = 0;
+    el.dispatchEvent(new CustomEvent('shop-pace', { bubbles: true, detail: { fps: Math.round(1 / avg), gpu, level: LAST - level + 1, of: LAST + 1, w: el.width, h: el.height, calls, ...renderer.info.memory } })); // 試作頁和測試用
     // 畫質已經調到底還是每秒不到 9 格，連續三次：這台裝置跑不動
-    if ((level === 3 || pace.done) && avg > .11) { if (++pace.slow >= 3) return fail('slow'); } else pace.slow = 0;
-    if (pace.done || avg < .021) return; if (!level) pace.first = avg; if (level < 3) setLevel(level + 1); else { pace.done = true; if (avg > pace.first * .9) setLevel(0); } };
+    if ((level === LAST || pace.done) && avg > .11) { if (++pace.slow >= 3) return fail('slow'); } else pace.slow = 0;
+    if (avg < .021) { if (gpu !== null && ++pace.calm >= 2 && level > pace.top && gpu * (ratioAt(level - 1) / ratioAt(level)) ** 2 < 8) { pace.calm = 0; setLevel(level - 1); } return; }
+    pace.calm = 0; if (pace.done && avg < pace.done * 1.3) return;
+    if (!pace.done && !pace.first) pace.first = avg; if (level < LAST) { pace.done = 0; pace.top = Math.max(pace.top, level + 1); const fit = LEVELS[level][0] * 12 / (gpu ?? avg * 700); let n = level + 1; while (n < LAST && LEVELS[n][0] > fit) n++; return setLevel(n); }
+    // 降到底也沒變快：不是畫質的問題（例如省電模式鎖在 30 格），用中間的畫質，不要白白變糊
+    const again = pace.done; pace.done = avg; if (!again && avg > pace.first * .9) setLevel(LAST - 2); };
   let shown = 0, calls = 0; // shown：這間房畫了幾格
-  // 影子：走動時每格更新，站著時輪流慢慢更新
+  // 影子：兩盞燈輪流更新，站著時慢慢來
   const shaded = [key, moon]; shaded.forEach(l => { l.shadow.autoUpdate = false; });
-  const castShadows = busy => { const all = shown < 3; shaded.forEach((l, i) => { if (all || (busy ? LEVELS[level][2] > 1 || shown % 2 === i : shown % 12 === i * 6)) l.shadow.needsUpdate = true; }); };
+  const castShadows = busy => { shaded.forEach((l, i) => { if (shown < 3 || (busy ? shown % 2 === i : shown % 12 === i * 6)) l.shadow.needsUpdate = true; }); };
   // 開場時看一眼自己畫出來的東西：中間幾乎全黑就關掉光暈和模糊，至少看得到店
   const [, peek] = canvas(24, 24), looksBlack = () => { peek.drawImage(el, el.width * .25, el.height * .25, el.width * .5, el.height * .5, 0, 0, 24, 24); const d = peek.getImageData(0, 0, 24, 24).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 12) dark++; return dark > 24 * 24 * .8; };
 
@@ -137,7 +133,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   const toDoor = d => walkTo({ x: d.side * (room.w / 2 - 6), z: d.z });
 
   /* ── 進出房間 ── */
-  const tearDown = old => { old.covers.dispose(); old.world.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }); }); old.world.removeFromParent(); };
+  const tearDown = old => { old.covers.dispose(); old.world.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(retire); }); old.world.removeFromParent(); };
   // 照這間房的大小和吊燈位置重新打光
   const relight = () => {
     key.position.set(0, 15, 1.2); key.target.position.set(0, 0, 0); key.angle = Math.atan(Math.max(HW, HD) * 1.45 / 15); key.updateMatrixWorld(); key.target.updateMatrixWorld(); key.shadow.updateMatrices(key); const [c, g] = canvas(256, 256), cam = key.shadow.camera, v = new THREE.Vector3(); g.fillStyle = 'rgb(66,60,58)'; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'lighter';
@@ -154,13 +150,13 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     R = buildRoom({ ...spec, room, pieces: plan.pieces, covers, links: room.doors.map(d => byId.get(d.to)), scene: world }); ({ HW, HD } = R);
     boxes = room.crates.map(s => new THREE.Box3(new THREE.Vector3(lift(s.x - CRATE.w / 2), 0, lift(s.z - CRATE.d / 2)), new THREE.Vector3(lift(s.x + CRATE.w / 2), 1.65, lift(s.z + CRATE.d / 2))));
     gates = room.doors.map(d => new THREE.Box3().setFromPoints([new THREE.Vector3(d.side * (HW - .5), 0, lift(d.z) - .95), new THREE.Vector3(d.side * (HW + 1), 2.9, lift(d.z) + .95)]));
-    if (old) tearDown(old); // 新的搭好才拆舊的，顯示卡編好的程式可以接著用
+    if (old) tearDown(old);
     if (R.keeper) boss.mesh.position.copy(R.keeper); if (R.cat) cat.mesh.position.copy(R.cat); R.now?.(now, nowArt); dress();
     // 從走過來的那扇門進來；用導覽直接跳過來的，就從右邊的門進來
     const door = room.doors.find(d => d.to === from) ?? (id === 'shop' ? null : room.doors.find(d => d.side > 0)), spot = at && !blockedAt(room, at.x, at.z) ? at : door ? { x: door.side * (room.w / 2 - 54), z: door.z } : room.start;
     pos.x = spot.x; pos.z = spot.z; path = null; shown = 0; nearCrate = -1; atCounter = false; pace.sum = pace.n = 0;
     if (door && !at) { face(-door.side, 0); walkTo({ x: door.side * (room.w / 2 - 104), z: door.z }); }
-    fit(); place(true); target.copy(v3);
+    fit(); place(true); target.copy(v3); cooking = cook(scene); since = performance.now();
   };
   // 店裡和近看的唱盤用同一個場景、同一組燈：看哪一邊就只留哪一邊
   const dress = () => { const room = !deckOn; world.visible = you.mesh.visible = blob.visible = dust.visible = room; boss.mesh.visible = room && !!R.keeper; cat.mesh.visible = room && !!R.cat; if (stage) stage.world.visible = deckOn; if (deckOn) { notes.forEach(n => { n.visible = false; }); stage.light(lights); } else relight(); };
@@ -213,26 +209,27 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     fills.forEach(l => { const keep = order.includes(l.userData.at); l.intensity = lerp(l.intensity, keep ? FILL * lerp(1, .7, duskK) : 0, shown < 3 ? 1 : ease(5)); if (!keep && l.intensity < .4 && free.length) { l.userData.at = free.shift(); const [x, y, z] = R.lamps[l.userData.at]; l.position.set(x, y - .45, z); l.intensity = shown < 3 ? FILL : 0; } });
     dustSeed.forEach(([x, y, z, p], i) => { dustPos[i * 3] = x * (HW - .4) + Math.sin(t * .16 + p) * .35; dustPos[i * 3 + 1] = (y + t * .018 + Math.sin(t * .3 + p * 2) * .1) % 3.6; dustPos[i * 3 + 2] = z * (HD - .4) + Math.cos(t * .13 + p) * .35; }); dustGeo.attributes.position.needsUpdate = true;
     covers.refresh(shown);
-    castShadows(walking || rise.some(k => k > 0 && k < 1) || R.heroes.some(h => h.up > .02 && h.up < .98)); draw(dt);
+    castShadows(walking || rise.some(k => k > 0 && k < 1) || R.heroes.some(h => h.up > .02 && h.up < .98)); draw();
     v3.set(lift(pos.x), 1.95, lift(pos.z)).project(camera); on.frame?.({ room: spec.id, crate: nearCrate, counter: atCounter, walking, x: (v3.x * .5 + .5) * W, y: (.5 - v3.y * .5) * V, atDoor: spec.id === 'shop' && pos.z > room.d / 2 - 210, pos });
   };
   // 近看的唱盤：直的畫面看唱盤，寬的畫面連封套和擴大機都看得到
   const deckFrame = dt => {
     const across = lerp(5.6, 10.6, clamp((camera.aspect - .8) / .9, 0, 1)), dist = Math.max(across / (2 * tan * camera.aspect), 7.3 / (2 * tan)), az = calm ? .1 : .1 + Math.sin(T * .2) * .03, up = .56;
     look.set(.1, 1.02, -.6); camera.position.set(look.x + Math.sin(az) * Math.cos(up) * dist, look.y + Math.sin(up) * dist, look.z + Math.cos(az) * Math.cos(up) * dist); camera.lookAt(look);
-    castShadows(stage.tick(dt, T, calm)); draw(dt);
+    castShadows(stage.tick(dt, T, calm)); draw();
   };
   const paint = dt => (deckOn ? deckFrame : roomFrame)(dt);
   const fail = why => { if (dead || failed) return; failed = true; cancelAnimationFrame(raf); raf = 0; on.fail?.(why); };
   const tick = now => {
     raf = requestAnimationFrame(tick); if (document.hidden) { last = now; return; }
+    if (cooking) { if (now - since < 6000 && !cooked(cooking)) return; cooking = null; last = now; }
     const raw = (now - last) / 1000; last = now; const dt = Math.min(deckOn ? .25 : .05, raw); T += dt; shown++; // 放唱片的過場照真實時間走，慢的裝置才對得上 ShopDeck 的時間軸
     try {
       if (shown > 12) watchPace(raw); if (failed) return;
-      paint(dt); calls = renderer.info.render.calls;
-      if ((shown === 2 || shown === 20) && bloom.enabled && looksBlack()) { bloom.enabled = tilt.enabled = false; draw(dt); }
+      if (clock) readClock(); timed(() => paint(dt)); calls = renderer.info.render.calls;
+      if ((shown === 2 || shown === 20) && !screen.plain && looksBlack()) { screen.plain = true; draw(); }
       if (shown === 2) { el.style.opacity = 1; if (!seen) { seen = true; on.ready?.(); } }
-      if (shown === 40 && !stage) { stage = createDeckStage(scene, who); stage.dancer.warm(renderer); renderer.setRenderTarget(shop); renderer.compile(stage.world, camera, scene); } // 趁還沒有人放唱片，先把唱盤準備好
+      if (shown === 40 && !stage) { stage = createDeckStage(scene, who); stage.dancer.warm(renderer); cook(stage.world, scene); } // 趁還沒有人放唱片，先把唱盤準備好
     } catch (e) { fail(e); }
   };
   const lost = e => { e.preventDefault(); fail('lost'); }; el.addEventListener('webglcontextlost', lost);
@@ -262,6 +259,6 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     setActive: v => { if (dead || failed || v === !!raf) return; if (v) { last = performance.now(); pace.sum = pace.n = 0; raf = requestAnimationFrame(tick); } else { cancelAnimationFrame(raf); raf = 0; for (const k in hold) hold[k] = false; } },
     setPlaying: v => { state.playing = v; }, setDusk: v => { state.dusk = v; }, setEnabled: v => { state.enabled = v; if (!v) { path = null; for (const k in hold) hold[k] = false; } },
     setCharacter: id => { who = id; you.setFrames(guestFrames(id)); stage?.dancer.setFrames(guestFrames(id)); },
-    dispose: () => { if (dead) return; dead = true; cancelAnimationFrame(raf); el.removeEventListener('webglcontextlost', lost); watch.disconnect(); tearDown({ world, covers }); actors.forEach(a => a.dispose()); stage?.dispose(); scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }); o.shadow?.map?.dispose(); }); shop.dispose(); composer.dispose(); renderer.dispose(); if (!failed) renderer.forceContextLoss(); el.remove(); },
+    dispose: () => { if (dead) return; dead = true; cancelAnimationFrame(raf); el.removeEventListener('webglcontextlost', lost); watch.disconnect(); tearDown({ world, covers }); actors.forEach(a => a.dispose()); stage?.dispose(); scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material ?? []).forEach(m => { m.map?.dispose(); m.normalMap?.dispose(); m.dispose(); }); o.shadow?.map?.dispose(); }); kept.forEach(m => m.dispose()); screen.dispose(); renderer.dispose(); if (!failed) renderer.forceContextLoss(); el.remove(); },
   };
 };
