@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>唱片行試作</title>
-<meta name="claude:search" content="JAZZ 365 唱片行整間店的立體試作：像素人物走在有吊燈、霓虹和雨夜窗景的小店裡，十五箱唱片放著每天推薦的封面。可以用方向鍵或點地板走動、拖曳轉視角、縮放、用店內導覽跑到各區，也能換角色、切換黃昏。">
+<meta name="claude:search" content="JAZZ 365 唱片行整間店的立體試作：像素人物走在有吊燈、霓虹和雨夜窗景的小店裡，今年的唱片放在店面，往年一年一間房，從牆上的門走進去。可以用方向鍵或點地板走動、拖曳轉視角、縮放、用店內導覽跑到各區，也能換角色、切換黃昏。">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700&display=swap">
 <style>
 *{box-sizing:border-box;min-width:0}
@@ -30,19 +30,24 @@ button[aria-pressed=true],button[aria-expanded=true]{background:#b98a4e;color:#1
 #guide button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;background:none;border:0;box-shadow:none;text-align:left}
 #guide button:hover,#guide button:focus-visible{background:#432621}
 #guide small{font-weight:500;font-size:13px;color:#d8c4a2}
-#note{position:fixed;left:50%;bottom:78px;transform:translateX(-50%);background:#1b1118f2;border:2px solid #b98a4e;border-radius:4px;padding:9px 16px;font-size:15px;max-width:calc(100% - 32px);text-align:center}
+#note{position:fixed;left:50%;top:78px;transform:translateX(-50%);background:#1b1118f2;border:2px solid #b98a4e;border-radius:4px;padding:9px 16px;font-size:15px;max-width:calc(100% - 32px);text-align:center}
+#card{position:fixed;left:50%;top:22%;margin:0;transform:translate(-50%,-8px);text-align:center;font-size:16px;color:#d8c4a2;text-shadow:0 2px 12px #000,0 0 30px #000;opacity:0;transition:opacity .5s,transform .5s;pointer-events:none;white-space:nowrap}
+#card b{display:block;font-size:44px;line-height:1.25;color:#f6e9d2}
+#card.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){#card{transition:none}}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#0c0a10;transition:opacity .8s;padding:24px;text-align:center}
 #load.off{opacity:0;pointer-events:none}
-@media(max-width:600px){h1{font-size:18px}header{left:14px;top:12px}header p{font-size:13px;max-width:48vw}#when{right:10px;top:10px}#when button{padding:0 10px;font-size:13px}nav{gap:7px}nav button{padding:0 11px;font-size:14px}}
+@media(max-width:600px){h1{font-size:18px}header{left:14px;top:12px}header p{font-size:13px;max-width:48vw}#when{right:10px;top:10px}#when button{padding:0 10px;font-size:13px}nav{gap:5px;padding:0 8px}nav button{padding:0 8px;font-size:13px}}
 </style>
 </head>
 <body>
 <div id="shop"></div>
 <header><h1>唱片行試作</h1><p id="where">門口</p><p id="fps" hidden></p></header>
-<div id="when" role="group" aria-label="看哪一天的店"><button type="button" id="now" aria-pressed="true">今天</button><button type="button" id="jan" aria-pressed="false">一月</button></div>
+<div id="when" role="group" aria-label="看哪一天的店"><button type="button" id="now" aria-pressed="false">今天</button><button type="button" id="jan" aria-pressed="true">明年一月</button><button type="button" id="later" aria-pressed="false">2029 年</button></div>
 <button id="bubble" type="button" hidden></button>
 <div id="guide" role="menu" aria-label="店內導覽" hidden></div>
 <p id="note" role="status" hidden></p>
+<p id="card" aria-live="polite"></p>
 <nav>
 <button id="turnL" type="button" aria-label="視角往左轉">⟲</button>
 <button id="turnR" type="button" aria-label="視角往右轉">⟳</button>

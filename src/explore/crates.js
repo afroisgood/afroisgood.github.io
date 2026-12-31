@@ -27,6 +27,19 @@ export const coverSrc = (record) => {
 /** 所有唱片，由新到舊 */
 export const sortNewestFirst = (data) => Object.keys(data).sort().reverse().map(date => ({ ...data[date], date }));
 
+const monthCrate = (ym, records) => {
+    const [year, month] = ym.split('-').map(Number);
+    return {
+        id: 'm-' + ym,
+        section: String(year),
+        label: MONTH_LABELS[month - 1],
+        sub: String(year),
+        title: `${year} 年 ${month} 月`,
+        desc: '照日期排，從 1 號開始翻',
+        records,
+    };
+};
+
 export const buildCrates = (data) => {
     const newestFirst = sortNewestFirst(data);
     if (newestFirst.length === 0) return [];
@@ -53,22 +66,14 @@ export const buildCrates = (data) => {
     const thisYear = newestFirst[0].date.slice(0, 4);
     const pastYears = new Map(); // year → 由舊到新
     byMonth.forEach((records, ym) => {
-        const [year, month] = ym.split('-').map(Number);
+        const year = Number(ym.slice(0, 4));
         const oldestFirst = records.slice().reverse();
         if (String(year) !== thisYear) {
             if (!pastYears.has(year)) pastYears.set(year, []);
             pastYears.get(year).unshift(...oldestFirst); // byMonth 由新到舊，往前插才會由舊到新
             return;
         }
-        crates.push({
-            id: 'm-' + ym,
-            section: String(year),
-            label: MONTH_LABELS[month - 1],
-            sub: String(year),
-            title: `${year} 年 ${month} 月`,
-            desc: '照日期排，從 1 號開始翻',
-            records: oldestFirst,
-        });
+        crates.push(monthCrate(ym, oldestFirst));
     });
     pastYears.forEach((records, year) => {
         const months = [];
@@ -107,6 +112,36 @@ export const crateSections = (crates) => {
         });
     });
     return sections;
+};
+
+/**
+ * 3D 版用：分成幾間房。店面是門口精選和今年各月份；往年一年一間，照樣一個月一箱。
+ * 由新到舊：[{ id, title, label, count, crates, sections, newer, older }]，newer／older 是隔壁房間的 id，沒有就是 null。
+ */
+export const buildRooms = (data) => {
+    const crates = buildCrates(data);
+    if (crates.length === 0) return [];
+    const isPast = (crate) => crate.id.startsWith('y-');
+    const rooms = [
+        { id: 'shop', title: '店面', label: 'SHOP', crates: crates.filter(c => !isPast(c)) },
+        ...crates.filter(isPast).map(past => ({
+            id: past.section,
+            title: past.title,
+            label: past.section,
+            // 跟店面一樣，越裡面越早：十二月在前、一月在後
+            crates: past.months.map((m, i) => monthCrate(
+                `${past.section}-${String(m.month).padStart(2, '0')}`,
+                past.records.slice(m.start, past.months[i + 1]?.start),
+            )).reverse(),
+        })),
+    ];
+    return rooms.map((room, i) => ({
+        ...room,
+        count: room.crates.reduce((n, c) => n + (c.section === 'front' ? 0 : c.records.length), 0),
+        sections: crateSections(room.crates),
+        newer: rooms[i - 1]?.id ?? null,
+        older: rooms[i + 1]?.id ?? null,
+    }));
 };
 
 export const shuffled = (list) => {

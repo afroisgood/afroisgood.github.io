@@ -5,6 +5,7 @@
 
 export const CRATE = { w: 110, h: 60, d: 80 };
 export const COUNTER = { w: 240, h: 86, d: 84 };
+export const DOOR = { w: 110, half: 30 }; // 通往別間的門：洞口寬、走進去時中心可以偏多少（3D 版用）
 export const WALL_H = 230;
 export const STUB_H = 26;     // 朝鏡頭那兩面牆放低後的高度
 export const TILT = 36;       // 鏡頭往下看的角度
@@ -27,10 +28,11 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 /**
  * 依唱片櫃排出整間店。
+ * minRows：至少留幾排的深度，不夠的排空著（3D 版拿來擺家具）。
  * 回傳 { w, d, crates: [{ x, z, stand }], counter, keeper, rows: [{ x, z, label, title }], start, solids }，
  * x／z 以房間中心為原點，stand 是站在這一箱前面的位置。
  */
-export const layoutRoom = (crates, sections) => {
+export const layoutRoom = (crates, sections, { minRows = 0 } = {}) => {
     const step = CRATE.w + GAP;
     const rowLen = (n) => n * step - GAP;
     const front = sections.find(sec => sec.id === 'front');
@@ -42,6 +44,8 @@ export const layoutRoom = (crates, sections) => {
             rows.push({ sec, indices: range(i, Math.min(sec.last, i + PER_ROW - 1)) });
         }
     });
+
+    while (rows.length < minRows) rows.push({ sec: {}, indices: [] });
 
     const backLen = rowLen(frontIdx.length) + 90 + COUNTER.w;
     const w = Math.max(backLen, ...rows.map(r => rowLen(r.indices.length))) + SIDE * 2;
@@ -62,7 +66,7 @@ export const layoutRoom = (crates, sections) => {
     });
     const out = { w, d, rows: [] };
     rows.forEach((row, r) => {
-        const len = rowLen(row.indices.length);
+        const len = Math.max(0, rowLen(row.indices.length));
         const z = oz + rowZ[r];
         row.indices.forEach((ci, j) => {
             const x = -len / 2 + j * step + CRATE.w / 2;
@@ -88,16 +92,19 @@ export const layoutRoom = (crates, sections) => {
     return out;
 };
 
-/** 多擺幾件會擋路的家具（3D 版用）：回傳加上 extra 的新房間，找路跟著重算 */
-export const withSolids = (room, extra) => {
-    const out = { ...room, solids: [...room.solids, ...extra] };
+/** 多擺幾件會擋路的家具、在左右牆開門（3D 版用）：回傳新的房間，找路跟著重算。doors 是 [{ side: -1 | 1, z }] */
+export const withSolids = (room, extra, doors = []) => {
+    const out = { ...room, solids: [...room.solids, ...extra], doors };
     out.nav = buildNav(out);
     return out;
 };
 
+const inDoorway = (room, x, z) => room.doors?.some(d => x * d.side > 0 && Math.abs(z - d.z) < DOOR.half && Math.abs(x) < room.w / 2 + 20);
+
 /** 這個位置角色站不站得下（撞到牆或木箱就不行） */
 export const blockedAt = (room, x, z) => {
-    if (Math.abs(x) > room.w / 2 - WALL_PAD || Math.abs(z) > room.d / 2 - WALL_PAD) return true;
+    if (Math.abs(z) > room.d / 2 - WALL_PAD) return true;
+    if (Math.abs(x) > room.w / 2 - WALL_PAD && !inDoorway(room, x, z)) return true;
     return room.solids.some(s => Math.abs(x - s.x) < s.hw + BODY_R && Math.abs(z - s.z) < s.hd + BODY_R);
 };
 
