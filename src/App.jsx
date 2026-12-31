@@ -424,6 +424,9 @@ const MainApp = () => {
         onChangePassword: reader && !isAdmin ? () => setPasswordDialog({}) : null,
     };
 
+    // 底部的迷你播放器：唱片行的唱盤畫面開著時由那邊控制，先藏起來
+    const miniPlayerShown = isImmersive && isMinimized && !(viewMode === 'shop' && shopDeckOpen);
+
     const latestVersion = changelogData[0]?.version || "v1.0.0";
 
     const headline = (currentData?.album || '').toUpperCase();
@@ -438,7 +441,7 @@ const MainApp = () => {
     return (
         // overflow-x 用 clip 而不是 hidden：hidden 會讓這層變成捲動容器，側欄的 position: sticky 就失效、跟著頁面捲走
         <div className="retro-desktop min-h-screen font-sans text-stone-800 relative overflow-x-clip"
-             style={{ '--mood-accent': moodAccent, '--mood-glow': moodGlow }}>
+             style={{ '--mood-accent': moodAccent, '--mood-glow': moodGlow, ...(miniPlayerShown && { '--player-h': '57px' }) }}>
 
             {showIntro && (
                 <IntroCalendar
@@ -480,7 +483,7 @@ const MainApp = () => {
                 playerError={playerError}
             />
 
-            {isImmersive && isMinimized && !(viewMode === 'shop' && shopDeckOpen) && (
+            {miniPlayerShown && (
                 <div
                     className="fixed left-0 right-0 z-[300] flex items-center gap-3 px-4 py-2 bottom-14 lg:bottom-0"
                     style={{ background: 'rgba(18,13,10,0.96)', borderTop: '1px solid rgba(255,255,255,0.07)', backdropFilter: 'blur(8px)' }}
@@ -566,7 +569,7 @@ const MainApp = () => {
             />
 
             <div className={`max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-3 relative ${introMode === 'skeleton' ? 'shell-enter' : ''}`}
-                 style={{ padding: '4px 12px 12px', paddingTop: '28px', paddingBottom: isMinimized ? '120px' : '12px' }}>
+                 style={{ padding: '4px 12px 12px', paddingTop: '28px', paddingBottom: viewMode === 'shop' ? 'calc(var(--nav-h) + var(--player-h) + 12px)' : isMinimized ? '120px' : '12px' }}>
 
                 <Sidebar
                     isVinylSpinning={isVinylSpinning}
@@ -576,7 +579,7 @@ const MainApp = () => {
                     setShowChangelog={setShowChangelog} latestVersion={latestVersion}
                 />
 
-                <div className="lg:col-span-9 relative retro-win flex flex-col" style={{ alignSelf: 'flex-start', minHeight: '600px' }}>
+                <div className="lg:col-span-9 relative retro-win flex flex-col" style={{ alignSelf: 'flex-start', minHeight: viewMode === 'shop' ? undefined : '600px' }}>
 
                     <RetroTitleBar
                         title={winTitle}

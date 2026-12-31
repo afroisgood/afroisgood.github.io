@@ -603,14 +603,23 @@ body {
 
 /* ── 唱片行（探索模式）── */
 .shop-body { background: #1c1410; }
+/* 貼在視窗底部的東西有多高：手機的導覽列、迷你播放器（App 依有沒有出現設定 --player-h） */
+.retro-desktop { --nav-h: 56px; --player-h: 0px; }
+@media (min-width: 1024px) { .retro-desktop { --nav-h: 0px; } }
 .shop-root {
+    /* 整間店（含下面那排按鈕）剛好放進看得到的範圍；--shop-top 是店面離頁面頂端多遠，由 ShopMode 量。15px 是視窗外框和頁面留白 */
+    --shop-h: clamp(300px, calc(100vh - var(--shop-top, 140px) - var(--nav-h, 0px) - var(--player-h, 0px) - 15px), 860px);
     position: relative;
-    min-height: 560px;
+    min-height: var(--shop-h);
     color: #f2ece3;
     background: #1c1410;
     user-select: none;
     -webkit-user-select: none;
 }
+@supports (height: 100svh) {
+    .shop-root { --shop-h: clamp(300px, calc(100svh - var(--shop-top, 140px) - var(--nav-h, 0px) - var(--player-h, 0px) - 15px), 860px); }
+}
+.shop-floor { display: flex; flex-direction: column; height: var(--shop-h); }
 .shop-root--loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .shop-pixel-text { font-family: 'Press Start 2P', 'Courier New', monospace; letter-spacing: 0.04em; line-height: 1.2; }
 
@@ -673,7 +682,7 @@ body {
 /* 店面（立體）：鏡頭那層 preserve-3d，所有東西都是放在 3D 空間裡的平面 */
 .shop-room {
     position: relative; overflow: hidden;
-    height: clamp(380px, 66vh, 680px);
+    flex: 1 1 0; min-height: 0;
     background: radial-gradient(ellipse at 50% 55%, #2c1d13 0%, #120c08 75%);
     touch-action: pan-y; cursor: pointer;
 }
@@ -802,12 +811,11 @@ body {
 @keyframes shopBubbleIn { from { opacity: 0; margin-top: 4px; } to { opacity: 1; margin-top: 0; } }
 
 .shop-hud {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 12px 12px 96px;
+    flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 12px 14px;
     border-top: 2px solid #000;
     background: #2a1a12;
 }
-@media (min-width: 1024px) { .shop-hud { padding-bottom: 14px; } }
 .shop-hud__pad, .shop-hud__actions { display: flex; gap: 8px; }
 .shop-hud__where {
     flex: 1; min-width: 120px;
@@ -820,7 +828,7 @@ body {
 .shop-guide__menu {
     position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 4;
     display: flex; flex-direction: column;
-    min-width: 200px; max-height: 320px; overflow-y: auto;
+    min-width: 200px; max-height: min(320px, calc(var(--shop-h) - 130px)); overflow-y: auto;
     background: #1c1410; border: 2px solid #f2ece3; box-shadow: 4px 4px 0 #000;
     animation: shopBubbleIn 0.18s steps(3) both;
 }
@@ -844,11 +852,10 @@ body {
 .shop-talk {
     position: absolute; inset: 0; z-index: 5;
     display: flex; align-items: flex-end; justify-content: center;
-    padding: 16px 12px 96px;
+    padding: 16px 12px;
     background: rgba(20, 14, 10, 0.55);
     animation: fadeIn 0.15s ease both;
 }
-@media (min-width: 1024px) { .shop-talk { padding-bottom: 20px; } }
 .shop-talk__box {
     width: 100%; max-width: 640px; max-height: 100%; box-sizing: border-box; overflow-y: auto;
     display: flex; flex-direction: column; gap: 12px;
@@ -889,7 +896,7 @@ body {
 .crate-browser {
     position: absolute; inset: 0; z-index: 5;
     display: flex; flex-direction: column;
-    padding: 16px 16px 100px;
+    padding: 16px;
     overflow-y: auto;
     background: rgba(20, 14, 10, 0.97);
     animation: fadeIn 0.15s ease both;
@@ -1001,7 +1008,7 @@ body {
 @keyframes deckCutIris { from { clip-path: circle(0% at 50% 50%); } to { clip-path: circle(80% at 50% 50%); } }
 .shop-deck__stage {
     position: relative; flex: none;
-    height: min(86vw, 400px);
+    height: min(86vw, 400px, calc(var(--shop-h) * 0.5));
     background: #2a1a12;
 }
 @media (min-width: 1024px) { .shop-deck__stage { flex: 1 1 auto; height: auto; min-width: 0; } }
@@ -1014,7 +1021,7 @@ body {
 }
 .shop-deck__panel {
     display: flex; flex-direction: column; gap: 6px;
-    padding: 18px 16px 110px;
+    padding: 14px 16px 16px;
     border-top: 2px solid #000;
 }
 @media (min-width: 1024px) {
@@ -1043,7 +1050,7 @@ body {
 @media (min-width: 1024px) { .shop-deck .crate-browser__album { font-size: 24px; } }
 
 /* 唱片行 3D 版（.shop-root--3d）：畫面由 shop3d/ 畫在畫布上，這裡是疊在上面的介面和同一套木頭質感的視窗 */
-.shop-room--3d { height: clamp(400px, 70vh, 760px); background: #0c0a10; cursor: default; touch-action: auto; }
+.shop-room--3d { background: #0c0a10; cursor: default; touch-action: auto; }
 .shop-room__view { position: absolute; inset: 0; }
 .shop-room__loading {
     position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
@@ -1060,9 +1067,8 @@ body {
 .shop-overlay { position: absolute; inset: 0; z-index: 9; overflow-y: auto; background: #1c1410; animation: fadeIn 0.15s ease both; }
 .shop-hud .shop-btn[aria-pressed="true"] { background: #c8a048; border-color: #c8a048; color: #1c1410; }
 .shop-root--3d { display: flex; flex-direction: column; }
-.shop-root--3d .shop-floor { flex: 1; display: flex; flex-direction: column; }
 .shop-root--3d .shop-select { flex: 1; min-height: 100%; }
-.shop-root--3d .shop-hud { flex: 1; align-content: center; background: #2a1a12 var(--shop-wood-dark); background-size: 288px 144px; image-rendering: pixelated; }
+.shop-root--3d .shop-hud { background: #2a1a12 var(--shop-wood-dark); background-size: 288px 144px; image-rendering: pixelated; }
 .shop-root--3d .shop-select {
     background: radial-gradient(ellipse at 50% 34%, rgba(255, 178, 90, 0.34), rgba(12, 7, 5, 0.72) 72%), #3a231a var(--shop-wood-dark);
     background-size: auto, 384px 192px; image-rendering: pixelated;
@@ -1090,10 +1096,10 @@ body {
 .shop-deck__stage--3d { overflow: hidden; background: #0c0a10; }
 @media (max-width: 1023px) { .shop-root--3d .shop-hud__where .shop-hud__keys { display: none; } }
 @media (max-width: 559px) {
-    .shop-room--3d { height: clamp(360px, 58vh, 560px); }
     .shop-room__title b { font-size: 32px; }
-    .shop-root--3d .shop-hud__actions { flex-wrap: wrap; gap: 6px; }
-    .shop-root--3d .shop-hud__actions .shop-btn { padding: 0 9px; font-size: 12px; letter-spacing: 0; }
+    .shop-root--3d .shop-hud__actions { flex: 1 1 100%; flex-wrap: wrap; gap: 6px 5px; }
+    .shop-root--3d .shop-hud__actions .shop-btn { flex: 1 1 auto; padding: 0 5px; font-size: 12px; letter-spacing: 0; white-space: nowrap; }
+    .shop-root--3d .shop-guide { flex: 1 1 auto; display: flex; }
 }
 @media (prefers-reduced-motion: reduce) { .shop-room__title { transition: none; } .shop-overlay { animation: none; } }
 

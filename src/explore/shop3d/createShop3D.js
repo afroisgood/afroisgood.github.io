@@ -213,7 +213,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, loadThumb = l
   };
   // 近看的唱盤：直的畫面看唱盤，寬的畫面連封套和擴大機都看得到
   const deckFrame = dt => {
-    const across = lerp(5.6, 10.6, clamp((camera.aspect - .8) / .9, 0, 1)), dist = Math.max(across / (2 * tan * camera.aspect), 7.3 / (2 * tan)), az = calm ? .1 : .1 + Math.sin(T * .2) * .03, up = .56;
+    const across = lerp(8, 10.6, clamp((camera.aspect - .8) / .9, 0, 1)), dist = Math.max(across / (2 * tan * camera.aspect), 7.3 / (2 * tan)), az = calm ? .1 : .1 + Math.sin(T * .2) * .03, up = .56;
     look.set(.1, 1.02, -.6); camera.position.set(look.x + Math.sin(az) * Math.cos(up) * dist, look.y + Math.sin(up) * dist, look.z + Math.cos(az) * Math.cos(up) * dist); camera.lookAt(look);
     castShadows(stage.tick(dt, T, calm)); draw();
   };

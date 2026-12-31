@@ -2,7 +2,7 @@
 // 店面有兩種畫法：3D 版（ShopRoom3D）和平面版（ShopRoom）。裝置跑得動就用 3D，跑不動、載不到或中途出錯就自動換成平面版；
 // 翻唱片、店長、唱盤的邏輯兩邊共用
 // 連續播放開著時，一張播完自動換同一櫃的下一張：在唱盤畫面上會演「拿走舊唱片、放上新唱片」，回到店裡逛時只換歌
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { findCharacter } from './sprites';
 import { buildCrates, buildRooms, shuffled, getYouTubeId, sortNewestFirst } from './crates';
 import { talkFor, todayRecord, recommend } from './shopkeeper';
@@ -233,11 +233,25 @@ const ShopMode = ({
         setDeck(null);
     };
 
+    // 量店面離頁面頂端多遠，CSS 用它算出整間店剛好放進視窗的高度（.shop-root 的 --shop-h）
+    const rootRef = useRef(null);
+    useLayoutEffect(() => {
+        if (!active) return;
+        const measure = () => {
+            const box = rootRef.current?.parentElement;
+            if (box) box.style.setProperty('--shop-top', `${Math.round(box.getBoundingClientRect().top + window.scrollY)}px`);
+        };
+        measure();
+        const watcher = new ResizeObserver(measure);
+        watcher.observe(document.body);
+        return () => watcher.disconnect();
+    }, [active]);
+
     const rootClass = 'shop-root' + (solid ? ' shop-root--3d' : '');
     // 平面版換角色時把店收起來；3D 版的店留在後面，選好回來還站在原地
     if (!character || (choosing && !solid)) {
         return (
-            <div className={rootClass} style={woodStyle}>
+            <div ref={rootRef} className={rootClass} style={woodStyle}>
                 <CharacterSelect initialId={characterId} onConfirm={confirmCharacter} solid={solid} />
             </div>
         );
@@ -245,7 +259,7 @@ const ShopMode = ({
 
     if (crates.length === 0) {
         return (
-            <div className="shop-root shop-root--loading">
+            <div ref={rootRef} className="shop-root shop-root--loading">
                 <p className="shop-pixel-text">LOADING...</p>
                 <p className="shop-select__hint">唱片進貨中</p>
             </div>
@@ -253,7 +267,7 @@ const ShopMode = ({
     }
 
     return (
-        <div className={rootClass} style={woodStyle}>
+        <div ref={rootRef} className={rootClass} style={woodStyle}>
             {!solid ? (
                 <ShopRoom
                     character={character}

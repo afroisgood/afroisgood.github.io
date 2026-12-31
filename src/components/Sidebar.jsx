@@ -26,7 +26,7 @@ export const Sidebar = ({
             style={{
                 position: 'sticky',
                 top: '26px',
-                height: 'calc(100vh - 34px)',
+                height: 'calc(100vh - 40px - var(--player-h, 0px))', // 播放列出現時讓出它的高度
                 alignSelf: 'flex-start',
             }}
         >
