@@ -334,7 +334,7 @@ const banker = group(5.62, TOP, 2.0);
 for (let i = 0; i < 6; i++) { const m = sleeve(i + 1, .5, scene, 2.86 + between(-.015, .015), TOP + .012 + i * .022, 1.93 + between(-.02, .02), -Math.PI / 2, 0); m.rotation.z = between(-.14, .14); }
 
 const steamU = { time: { value: 0 } };
-const steam = add(new THREE.PlaneGeometry(.22, .5), new THREE.ShaderMaterial({ uniforms: steamU, transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform float time;void main(){vec2 p=floor(u*vec2(9.,20.))/vec2(9.,20.);float s=sin(p.y*9.-time*2.)*.16*p.y+sin(p.y*17.-time*3.1)*.07*p.y;float a=smoothstep(.17,.0,abs(p.x-.5-s))*(1.-p.y)*smoothstep(0.,.12,p.y);gl_FragColor=vec4(1.,.93,.84,a*.34);}' }), 4.68, TOP + .36, 2.18, { cast: false, receive: false });
+const steam = add(new THREE.PlaneGeometry(.22, .5), new THREE.ShaderMaterial({ uniforms: steamU, transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform float time;void main(){vec2 p=floor(u*vec2(9.,20.))/vec2(9.,20.);float s=sin(p.y*9.-time*2.)*.16*p.y+sin(p.y*17.-time*3.1)*.07*p.y;float a=(1.-smoothstep(0.,.17,abs(p.x-.5-s)))*clamp(1.-p.y,0.,1.)*smoothstep(0.,.12,p.y);gl_FragColor=vec4(1.,.93,.84,a*.34);}' }), 4.68, TOP + .36, 2.18, { cast: false, receive: false });
 
 /* ───────── 喇叭、唱片木箱、椅子、盆栽、海報 ───────── */
 const cones = [];
@@ -373,13 +373,13 @@ const lamps = [];
 const pendant = (x, y, z, power, shadow) => {
   const g = group(x, 5.6, z), len = 5.6 - y;
   add(new THREE.CylinderGeometry(.01, .01, len, 5), M.black, 0, -len / 2, 0, { parent: g, cast: false });
-  const prof = [[.03, .3], [.06, .28], [.09, .2], [.2, .13], [.31, 0], [.33, 0]].map(p => new THREE.Vector2(...p));
-  add(new THREE.LatheGeometry(prof, 32), new THREE.MeshStandardMaterial({ color: '#1d5a50', roughness: .3, metalness: .2, side: THREE.BackSide }), 0, -len, 0, { parent: g, cast: false });
+  const prof = [[.03, .3], [.06, .28], [.09, .2], [.2, .13], [.31, 0], [.33, 0]].map(p => new THREE.Vector2(...p)), shadeGeo = new THREE.LatheGeometry(prof, 32); shadeGeo.normalizeNormals();
+  add(shadeGeo, new THREE.MeshStandardMaterial({ color: '#1d5a50', roughness: .3, metalness: .2, side: THREE.BackSide }), 0, -len, 0, { parent: g, cast: false });
   const inner = new THREE.MeshBasicMaterial({ color: '#ffb866', side: THREE.FrontSide }), bulbM = glow('#ffd9a0', 5);
-  add(new THREE.LatheGeometry(prof, 32), inner, 0, -len - .004, 0, { parent: g, cast: false }); add(new THREE.SphereGeometry(.075, 14, 10), bulbM, 0, -len + .05, 0, { parent: g, cast: false });
+  add(shadeGeo, inner, 0, -len - .004, 0, { parent: g, cast: false }); add(new THREE.SphereGeometry(.075, 14, 10), bulbM, 0, -len + .05, 0, { parent: g, cast: false });
   const l = new THREE.SpotLight('#ffb468', power, 11, .95, .55, 1.7); l.position.set(0, -len + .02, 0); l.target.position.set(0, -5.6, .1); g.add(l, l.target);
   if (shadow) { l.castShadow = true; l.shadow.mapSize.set(shadow, shadow); l.shadow.bias = -.0006; l.shadow.normalBias = .02; l.shadow.radius = 5; l.shadow.camera.near = .3; }
-  const coneM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 1 } }, vertexShader: 'varying vec2 u;varying vec3 n,v;void main(){u=uv;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 u;varying vec3 n,v;uniform float k;void main(){float e=pow(abs(dot(normalize(n),normalize(v))),2.2);gl_FragColor=vec4(vec3(1.,.66,.32)*e*pow(u.y,2.2)*.17*k,1.);}' });
+  const coneM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 1 } }, vertexShader: 'varying vec2 u;varying vec3 n,v;void main(){u=uv;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 u;varying vec3 n,v;uniform float k;void main(){float e=pow(clamp(abs(dot(normalize(n+vec3(1e-5)),normalize(v))),1e-4,1.),2.2);gl_FragColor=vec4(vec3(1.,.66,.32)*e*pow(clamp(u.y,1e-4,1.),2.2)*.17*k,1.);}' });
   const cone = add(new THREE.CylinderGeometry(.3, 1.45, y - .1, 40, 1, true), coneM, 0, -len - (y - .1) / 2, 0, { parent: g, cast: false, receive: false }); cone.renderOrder = 5;
   lamps.push({ g, l, power, inner, bulbM, coneM, phase: x });
 };
@@ -466,6 +466,14 @@ const el = renderer.domElement; el.setAttribute('aria-label', '唱片行櫃台�
 const camera = new THREE.PerspectiveCamera(24, 1, .5, 60);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 }));
 composer.addPass(new RenderPass(scene, camera));
+// 有些顯示卡會在個別像素算出 NaN 或無限大，光暈會把它暈成一整片黑：先用旁邊的像素補起來，太亮的也壓住
+const clean = new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse;
+  bool broken(float v){return (floatBitsToUint(v)&0x7f800000u)==0x7f800000u||abs(v)>1000.;}
+  vec4 get(ivec2 p){vec3 c=texelFetch(tDiffuse,clamp(p,ivec2(0),textureSize(tDiffuse,0)-1),0).rgb;if(broken(c.r)||broken(c.g)||broken(c.b))return vec4(0.);return vec4(clamp(c,0.,48.),1.);}
+  void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 c=get(p);
+  for(int r=1;r<=4&&c.a<.5;r++)c=get(p+ivec2(r,0))+get(p-ivec2(r,0))+get(p+ivec2(0,r))+get(p-ivec2(0,r));
+  gl_FragColor=vec4(c.a>0.?c.rgb/c.a:vec3(0.),1.);}` }); composer.addPass(clean);
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .55, .95); composer.addPass(bloom);
 // 移軸模糊：上下兩端失焦，看起來像小模型
 const tilt = new ShaderPass({ uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2() }, focus: { value: .5 }, amount: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -477,6 +485,10 @@ const tilt = new ShaderPass({ uniforms: { tDiffuse: { value: null }, res: { valu
 let ratio = Math.min(devicePixelRatio || 1, touch ? 1.25 : 2), view = { az: .56, el: .4, dist: 14 }, want = { az: .56, el: .4 };
 const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); camera.aspect = w / h; const across = w / h > 1 ? 10.6 : lerp(4.9, 10.6, clamp((w / h - .5) / .5, 0, 1)), t = Math.tan(camera.fov * Math.PI / 360); view.dist = Math.max(across / (2 * t * camera.aspect), 6.5 / (2 * t)); camera.updateProjectionMatrix(); tilt.uniforms.res.value.set(w * ratio, h * ratio); };
 addEventListener('resize', resize); resize();
+
+// 開場時看一眼自己畫出來的東西：中間幾乎全黑就關掉光暈和模糊，至少看得到店
+const [peekC, peek] = canvas(24, 24);
+const looksBlack = () => { const w = el.width, h = el.height; peek.drawImage(el, w * .25, h * .25, w * .5, h * .5, 0, 0, 24, 24); const d = peek.getImageData(0, 0, 24, 24).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 12) dark++; return dark > peekC.width * peekC.height * .8; };
 
 /* ───────── 操作 ───────── */
 const state = { playing: false, dusk: false, lamp: true, talks: 0 };
@@ -537,7 +549,9 @@ const tick = now => {
   dustSeed.forEach(([x, y, z, p], i) => { dustPos[i * 3] = x + Math.sin(t * .16 + p) * .35; dustPos[i * 3 + 1] = (y + t * .018 + Math.sin(t * .3 + p * 2) * .1) % 3.5; dustPos[i * 3 + 2] = z + Math.cos(t * .13 + p) * .35; }); dustGeo.attributes.position.needsUpdate = true;
   if (talking && typed < text.length) { typed = Math.min(text.length, typed + dt * 16); $('line').textContent = text.slice(0, Math.floor(typed)); }
   const show = near() && !walking; $('hint').hidden = !show; if (show) { v3.set(pos.x, 1.86, pos.z).project(camera); $('hint').style.left = clamp((v3.x * .5 + .5) * innerWidth, 90, innerWidth - 90) + 'px'; $('hint').style.top = (.5 - v3.y * .5) * innerHeight + 'px'; }
-  tilt.uniforms.focus.value = .5; composer.render(dt); if (shown === 2) { boot.done = true; $('load').classList.add('off'); }
+  tilt.uniforms.focus.value = .5; composer.render(dt);
+  if ((shown === 2 || shown === 20) && bloom.enabled && looksBlack()) { bloom.enabled = tilt.enabled = false; composer.render(dt); }
+  if (shown === 2) { boot.done = true; $('load').classList.add('off'); }
 };
 requestAnimationFrame(tick);
 </script>
