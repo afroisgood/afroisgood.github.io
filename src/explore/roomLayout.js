@@ -88,6 +88,13 @@ export const layoutRoom = (crates, sections) => {
     return out;
 };
 
+/** 多擺幾件會擋路的家具（3D 版用）：回傳加上 extra 的新房間，找路跟著重算 */
+export const withSolids = (room, extra) => {
+    const out = { ...room, solids: [...room.solids, ...extra] };
+    out.nav = buildNav(out);
+    return out;
+};
+
 /** 這個位置角色站不站得下（撞到牆或木箱就不行） */
 export const blockedAt = (room, x, z) => {
     if (Math.abs(x) > room.w / 2 - WALL_PAD || Math.abs(z) > room.d / 2 - WALL_PAD) return true;
