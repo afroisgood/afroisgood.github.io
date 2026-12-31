@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { CRATE, COUNTER, DOOR } from '../roomLayout.js';
 import { bake } from './bake.js';
-import { between, canvas, coverCanvas, createMaterials, drawText, glow, lerp, patternOf, pick, plain, rnd, reseed, shade, textCells, textWidth, texture } from './pixels.js';
+import { between, canvas, clamp, coverCanvas, createMaterials, drawText, glow, lerp, patternOf, pick, plain, rnd, reseed, shade, textCells, textWidth, texture } from './pixels.js';
 import { themeOf } from './themes.js';
 
 export const UNIT = 60;
@@ -234,7 +234,7 @@ export const buildRoom = ({ id, label: roomLabel, count, room, pieces, crates, c
   // 門口的踏墊：寫著這扇門通往哪裡
   const mat = (text, x, z, w, h, [edge, base, ink]) => { const W = w * 32, V = h * 32, [c, g] = canvas(W, V); g.fillStyle = edge; g.fillRect(0, 0, W, V); g.fillStyle = base; g.fillRect(2, 2, W - 4, V - 4); g.fillStyle = shade(base, .76); for (let i = 0; i < W * V / 4.5; i++) g.fillRect(2 + Math.floor(rnd() * (W - 4)), 2 + Math.floor(rnd() * (V - 4)), 1, 1); drawText(g, text, Math.round((W - textWidth(text)) / 2), Math.round(V / 2) - 3, ink); floorPiece(w, h, new THREE.MeshStandardMaterial({ map: texture(c), roughness: 1 }), x, .01, z); };
   room.doors.forEach((door, i) => { const c = themeOf(links[i].id).rug; mat(links[i].label, door.side * (HW - .8), X(door.z), 1.25, 1.5, [c[1], c[2], '#f3e3bf']); });
-  { const m = floorPiece(3.2, 2.1, M.rug, -HW + 3, .008, HD - 1.85); m.rotation.z = Math.PI / 2; }
+  { const m = floorPiece(3.2, 2.1, M.rug, -HW + 3, .008, HD - 1.6); m.rotation.z = Math.PI / 2; }
   if (shop) mat('WELCOME', X(room.start.x) - .3, Math.min(HD - 1.1, Math.max(...room.rows.map(r => r.z + CRATE.d)) / UNIT + 1.9), 2.5, 1.25, ['#3a2a20', '#8a5a3a', '#f3e3bf']);
 
   /* ── 吊燈：店面是櫃台兩盞、每條走道兩盞；往年的房間照 planRoom 排的 ── */
@@ -249,7 +249,10 @@ export const buildRoom = ({ id, label: roomLabel, count, room, pieces, crates, c
   if (desk) signs.push(desk.sign);
   bake(scene, shared); [back, left, right, front, ...signs, ...(desk ? [desk.platter, desk.arm] : [])].forEach(g => bake(g, shared));
 
+  // 貓睡在靠左牆的沙發上：跟著鏡頭轉，但不會轉到插進椅背或扶手
+  const catTurn = az => { const r = Math.atan2(Math.sin(az - Math.PI / 2), Math.cos(az - Math.PI / 2)), back = Math.abs(r) > Math.PI / 2; return Math.PI / 2 + clamp(back ? r - Math.sign(r) * Math.PI : r, -.5, .5) + (back ? Math.PI : 0); };
+
   // 只有店面有的（店長、唱盤、熱氣、貓），往年的房間是 null
   return { HW, HD, theme, walls: [back, left, right, front], heroes, signs, lamps, cones, steamU, skyU, neon, openMat, lampLook: { inner, bulbM, coneU }, window: { z: -winX }, signX,
-    platter: null, arm: null, steam: null, keeper: null, now: null, ...desk, deck: shop ? { x: CX - 1.12, y: top, z: CZ } : null, cat: shop ? { x: -HW + .82, y: .5, z: HD - 2.1 } : null };
+    platter: null, arm: null, steam: null, keeper: null, now: null, ...desk, deck: shop ? { x: CX - 1.12, y: top, z: CZ } : null, cat: shop ? { x: -HW + .99, y: .49, z: HD - 1.8, turn: catTurn } : null };
 };

@@ -28,11 +28,11 @@ const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
 /**
  * 依唱片櫃排出整間店。
- * minRows：至少留幾排的深度，不夠的排空著（3D 版拿來擺家具）。
+ * minRows：至少留幾排的深度，不夠的排空著（3D 版拿來擺家具）；side、entry：靠牆的走道、門口留多寬（3D 版寬一點）。
  * 回傳 { w, d, crates: [{ x, z, stand }], counter, keeper, rows: [{ x, z, label, title }], start, solids }，
  * x／z 以房間中心為原點，stand 是站在這一箱前面的位置。
  */
-export const layoutRoom = (crates, sections, { minRows = 0 } = {}) => {
+export const layoutRoom = (crates, sections, { minRows = 0, side = SIDE, entry = ENTRY } = {}) => {
     const step = CRATE.w + GAP;
     const rowLen = (n) => n * step - GAP;
     const front = sections.find(sec => sec.id === 'front');
@@ -48,19 +48,19 @@ export const layoutRoom = (crates, sections, { minRows = 0 } = {}) => {
     while (rows.length < minRows) rows.push({ sec: {}, indices: [] });
 
     const backLen = rowLen(frontIdx.length) + 90 + COUNTER.w;
-    const w = Math.max(backLen, ...rows.map(r => rowLen(r.indices.length))) + SIDE * 2;
+    const w = Math.max(backLen, ...rows.map(r => rowLen(r.indices.length))) + side * 2;
     let zEdge = BACK_GAP + Math.max(CRATE.d, KEEPER_SPACE + COUNTER.d - BACK_GAP);
     const rowZ = rows.map(() => {
         zEdge += AISLE + CRATE.d;
         return zEdge - CRATE.d / 2;
     });
-    const d = zEdge + ENTRY;
+    const d = zEdge + entry;
     const ox = -w / 2, oz = -d / 2;
 
     const standOf = (x, z, depth) => ({ x, z: z + depth / 2 + 40 });
     const spots = new Array(crates.length);
     frontIdx.forEach((ci, j) => {
-        const x = ox + SIDE + j * step + CRATE.w / 2;
+        const x = ox + side + j * step + CRATE.w / 2;
         const z = oz + BACK_GAP + CRATE.d / 2;
         spots[ci] = { x, z, stand: standOf(x, z, CRATE.d) };
     });
@@ -76,14 +76,14 @@ export const layoutRoom = (crates, sections, { minRows = 0 } = {}) => {
         out.rows.push({ x: 0, z: z - CRATE.d / 2, len, label: row.sec.label, title: row.sec.title });
     });
 
-    const counter = { x: ox + w - SIDE - COUNTER.w / 2 + 40, z: oz + KEEPER_SPACE + COUNTER.d / 2 };
+    const counter = { x: ox + w - side - COUNTER.w / 2 + 40, z: oz + KEEPER_SPACE + COUNTER.d / 2 };
     counter.stand = { x: counter.x - 40, z: counter.z + COUNTER.d / 2 + 42 };
     const keeper = { x: counter.x - 10, z: oz + KEEPER_Z };
 
     out.crates = spots;
     out.counter = counter;
     out.keeper = keeper;
-    out.start = { x: ox + w - SIDE, z: oz + d - 80 };
+    out.start = { x: ox + w - side, z: oz + d - 80 };
     out.solids = [
         ...spots.map(s => ({ x: s.x, z: s.z, hw: CRATE.w / 2, hd: CRATE.d / 2 })),
         { x: counter.x, z: (oz + counter.z + COUNTER.d / 2) / 2, hw: COUNTER.w / 2, hd: (counter.z + COUNTER.d / 2 - oz) / 2 },
@@ -94,7 +94,7 @@ export const layoutRoom = (crates, sections, { minRows = 0 } = {}) => {
 
 /** 多擺幾件會擋路的家具、在左右牆開門（3D 版用）：回傳新的房間，找路跟著重算。doors 是 [{ side: -1 | 1, z }] */
 export const withSolids = (room, extra, doors = []) => {
-    const out = { ...room, solids: [...room.solids, ...extra], doors };
+    const out = { ...room, solids: [...room.solids, ...extra], doors, round: true };
     out.nav = buildNav(out);
     return out;
 };
@@ -105,7 +105,34 @@ const inDoorway = (room, x, z) => room.doors?.some(d => x * d.side > 0 && Math.a
 export const blockedAt = (room, x, z) => {
     if (Math.abs(z) > room.d / 2 - WALL_PAD) return true;
     if (Math.abs(x) > room.w / 2 - WALL_PAD && !inDoorway(room, x, z)) return true;
-    return room.solids.some(s => Math.abs(x - s.x) < s.hw + BODY_R && Math.abs(z - s.z) < s.hd + BODY_R);
+    // round（3D 版）：轉角是圓的，從家具邊邊擦過去不會卡住
+    return room.solids.some(s => {
+        const dx = Math.abs(x - s.x) - s.hw, dz = Math.abs(z - s.z) - s.hd;
+        return dx < BODY_R && dz < BODY_R && !(room.round && dx > 0 && dz > 0 && Math.hypot(dx, dz) >= BODY_R);
+    });
+};
+
+/**
+ * 往 (dx, dz) 走 step 這麼遠會到哪裡：撞到就沿著邊滑；正面頂住時，旁邊不遠有路（例如門口、家具的縫）就往那邊讓一點。
+ * (dx, dz) 是單位向量。
+ */
+export const slide = (room, at, dx, dz, step) => {
+    const x = at.x + dx * step, z = at.z + dz * step;
+    if (!blockedAt(room, x, z)) return { x, z };
+    const alongX = Math.abs(dx) > 0.25 && !blockedAt(room, x, at.z), alongZ = Math.abs(dz) > 0.25 && !blockedAt(room, at.x, z);
+    if (alongX) return { x, z: at.z };
+    if (alongZ) return { x: at.x, z };
+    for (let far = 8; far <= 72; far += 8) {
+        for (const side of [-1, 1]) {
+            const sx = -dz * side, sz = dx * side;
+            let open = true;
+            for (let k = 4; open && k <= far; k += 4) open = !blockedAt(room, at.x + sx * k, at.z + sz * k);
+            for (let k = 4; open && k <= 28; k += 4) open = !blockedAt(room, at.x + sx * far + dx * k, at.z + sz * far + dz * k);
+            const n = Math.min(step, far);
+            if (open && !blockedAt(room, at.x + sx * n, at.z + sz * n)) return { x: at.x + sx * n, z: at.z + sz * n };
+        }
+    }
+    return { x: at.x, z: at.z };
 };
 
 const buildNav = (room) => {

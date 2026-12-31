@@ -3,7 +3,7 @@
 // 走路的座標跟 roomLayout.js 一樣（版面單位），畫的時候除以 UNIT。
 import * as THREE from 'three';
 import './savings.js';
-import { CRATE, DOOR, blockedAt, findPath, nearestFree, tallWalls } from '../roomLayout.js';
+import { CRATE, DOOR, blockedAt, findPath, nearestFree, slide, tallWalls } from '../roomLayout.js';
 import { UNIT, buildRoom } from './buildRoom.js';
 import { createCovers } from './covers.js';
 import { createDeckStage } from './deckStage.js';
@@ -117,8 +117,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     if (!f && !r && !path) { stride = 0; walking = false; return; }
     stride = lerp(stride, 1, 1 - Math.exp(-dt * 14)); const x0 = pos.x, z0 = pos.z; let done = null, budget;
     if (f || r) {
-      path = null; const s = Math.sin(view.az), c = Math.cos(view.az), mx = -s * f + c * r, mz = -c * f - s * r, len = Math.hypot(mx, mz); budget = SPEED * stride * dt; const nx = pos.x + mx / len * budget, nz = pos.z + mz / len * budget;
-      if (!blockedAt(room, nx, nz)) { pos.x = nx; pos.z = nz; } else if (!blockedAt(room, nx, pos.z)) pos.x = nx; else if (!blockedAt(room, pos.x, nz)) pos.z = nz;
+      path = null; const s = Math.sin(view.az), c = Math.cos(view.az), mx = -s * f + c * r, mz = -c * f - s * r, len = Math.hypot(mx, mz); budget = SPEED * stride * dt; Object.assign(pos, slide(room, pos, mx / len, mz / len, budget));
     } else {
       budget = path.speed === Infinity ? Infinity : path.speed * stride * dt;
       while (budget > 0 && path.pts.length) { const t = path.pts[0], d = Math.hypot(t.x - pos.x, t.z - pos.z); if (d <= budget) { pos.x = t.x; pos.z = t.z; budget -= d; path.pts.shift(); } else { pos.x += (t.x - pos.x) / d * budget; pos.z += (t.z - pos.z) / d * budget; budget = 0; } }
@@ -175,11 +174,11 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
   const aim = e => { const b = el.getBoundingClientRect(); ray.setFromCamera(mouse.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), camera); let hit = -1, best = Infinity; boxes.forEach((b3, i) => { if (ray.ray.intersectBox(b3, v3)) { const d = v3.distanceTo(ray.ray.origin); if (d < best) { best = d; hit = i; } } }); gates.forEach((b3, i) => { if (ray.ray.intersectBox(b3, v3)) { const d = v3.distanceTo(ray.ray.origin); if (d < best) { best = d; hit = room.doors[i]; } } }); const k = boss.mesh.visible && ray.intersectObject(boss.mesh)[0]; return k && k.distance < best ? 'keeper' : hit; };
   const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   const down = e => { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { el.setPointerCapture(e.pointerId); } catch { /* 指標已經放開 */ } if (fingers.size === 2) { drag = null; pinch = spread(); return; } drag = { x: e.clientX, y: e.clientY, az: want.az, el: want.el, moved: false }; };
-  const slide = e => { if (!fingers.has(e.pointerId)) { if (!touch) el.style.cursor = aim(e) === -1 ? 'grab' : 'pointer'; return; } fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { const d = spread(); want.zoom = clamp(want.zoom - (d - pinch) / 260, 0, 1); pinch = d; return; } if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 8) drag.moved = true; if (drag.moved) { want.az = drag.az - dx * .005; want.el = clamp(drag.el + dy * .003, .36, .95); } };
+  const drift = e => { if (!fingers.has(e.pointerId)) { if (!touch) el.style.cursor = aim(e) === -1 ? 'grab' : 'pointer'; return; } fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { const d = spread(); want.zoom = clamp(want.zoom - (d - pinch) / 260, 0, 1); pinch = d; return; } if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 8) drag.moved = true; if (drag.moved) { want.az = drag.az - dx * .005; want.el = clamp(drag.el + dy * .003, .36, .95); } };
   const drop = e => { fingers.delete(e.pointerId); drag = null; };
   const up = e => { const d = drag; drop(e); if (!d || d.moved || !state.enabled) return; const hit = aim(e); if (hit === 'keeper') return toKeeper(); if (hit.to) return toDoor(hit); if (hit >= 0) return toCrate(hit); const p = ray.ray.intersectPlane(ground, v3); if (p) walkTo(nearestFree(room, p.x * UNIT, p.z * UNIT)); };
   const wheel = e => { if (inPage && !e.ctrlKey) return; e.preventDefault(); want.zoom = clamp(want.zoom + e.deltaY * .0012, 0, 1); };
-  el.addEventListener('pointerdown', down); el.addEventListener('pointermove', slide); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', drop); el.addEventListener('wheel', wheel, { passive: false });
+  el.addEventListener('pointerdown', down); el.addEventListener('pointermove', drift); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', drop); el.addEventListener('wheel', wheel, { passive: false });
 
   /* ── 每一格 ── */
   const cA = new THREE.Color(), cB = new THREE.Color(), rise = [1, 1, 1, 1]; let last = performance.now(), T = 0, duskK = 0, spin = 0, raf = 0, dead = false, failed = false, seen = false, stage = null, deckOn = false, now = null, nowArt = null; const look = new THREE.Vector3(), lights = { hemi, key, moon, neonLight, fills, follow, facing: facing3 };
@@ -195,7 +194,7 @@ export const createShop3D = ({ mount, rooms, character, loadCover, calm = false,
     atCounter = nearCrate < 0 && !!room.counter && Math.hypot(pos.x - room.counter.stand.x, pos.z - room.counter.stand.z) < REACH + 10;
     R.heroes.forEach((h, i) => { h.up = lerp(h.up, i === nearCrate && !walking ? 1 : 0, ease(9)); h.hero.forEach(({ mesh, y }, j) => { mesh.position.y = y + h.up * (.2 + (j ? .06 : 0)); }); });
     // 人物
-    you.mesh.position.set(lift(pos.x), 0, lift(pos.z)); blob.position.x = lift(pos.x); blob.position.z = lift(pos.z); actors.forEach(a => { a.mesh.rotation.y = az; }); follow.intensity = 5; follow.position.set(lift(pos.x) + Math.sin(az) * 1.9 + Math.cos(az) * .7, 2.5, lift(pos.z) + Math.cos(az) * 1.9 - Math.sin(az) * .7); facing3.position.set(target.x + Math.sin(az - .5), target.y + .75, target.z + Math.cos(az - .5)); facing3.target.position.copy(target); facing3.intensity = lerp(1.15, 1.5, duskK); blob.rotation.z = az; you.mesh.scale.x = dir === 'side' ? facing : 1; you.show(dir + (walking ? Math.floor(walkT) % 4 : 0));
+    you.mesh.position.set(lift(pos.x), 0, lift(pos.z)); blob.position.x = lift(pos.x); blob.position.z = lift(pos.z); actors.forEach(a => { a.mesh.rotation.y = az; }); if (R.cat) cat.mesh.rotation.y = R.cat.turn(az); follow.intensity = 5; follow.position.set(lift(pos.x) + Math.sin(az) * 1.9 + Math.cos(az) * .7, 2.5, lift(pos.z) + Math.cos(az) * 1.9 - Math.sin(az) * .7); facing3.position.set(target.x + Math.sin(az - .5), target.y + .75, target.z + Math.cos(az - .5)); facing3.target.position.copy(target); facing3.intensity = lerp(1.15, 1.5, duskK); blob.rotation.z = az; you.mesh.scale.x = dir === 'side' ? facing : 1; you.show(dir + (walking ? Math.floor(walkT) % 4 : 0));
     const nod = state.playing ? beat < .45 : t % 3.4 > 3.1, wipe = Math.floor(t * (state.playing ? 1.75 : 2.4)) % 2; boss.show(!state.playing && t % 4.7 < .14 ? 'z' : ['a', 'b', 'c', 'd'][(nod ? 1 : 0) + wipe * 2]); cat.show(t % 7 > 6.4 ? 'c' : t % 3 < 1.5 ? 'a' : 'b');
     // 唱盤、喇叭、音符、熱氣、吊牌
     spin = lerp(spin, state.playing ? 3.5 : 0, ease(1.8)); if (R.platter) { R.platter.rotation.y -= spin * dt; R.arm.rotation.y = lerp(R.arm.rotation.y, state.playing ? -.62 : .05, ease(2.6)); } const kick = state.playing ? Math.exp(-beat * 6) : 0; R.cones.forEach(c => { c.scale.setScalar(1 + kick * .08); });
