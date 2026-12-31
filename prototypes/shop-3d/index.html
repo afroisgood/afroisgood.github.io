@@ -35,7 +35,7 @@ button[aria-pressed=true]{background:#b98a4e;color:#1c0f0c}
 </style>
 </head>
 <body>
-<header><h1>唱片行櫃台試作</h1><p id="how">方向鍵走路，拖曳轉視角</p></header>
+<header><h1>唱片行櫃台試作</h1><p id="how">方向鍵走路，拖曳轉視角</p><p id="fps" hidden></p></header>
 <button id="hint" type="button" hidden>跟店長聊聊<kbd>Enter</kbd></button>
 <button id="talk" type="button" hidden aria-live="polite"><canvas id="face" width="20" height="20"></canvas><div><b>店長</b><span id="line"></span></div></button>
 <nav>
@@ -56,7 +56,6 @@ if (!document.createElement('canvas').getContext('webgl2')) boot.fail('這個瀏
 <script type="module">
 import * as THREE from 'three';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
-import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from './lib/postprocessing/ShaderPass.js';
 import { OutputPass } from './lib/postprocessing/OutputPass.js';
@@ -353,11 +352,12 @@ crate(.72, .56, 2.1, Math.PI / 2, 1); crate(.72, .56, 3.05, Math.PI / 2, 4); cra
 crate(7.55, 0, 3.15, -.5, 2); crate(7.62, .45, 3.1, -.38, 5); contact(7.55, 3.2, 1.7, 1.6);
 for (const [x, z] of [[5.35, 2.98], [6.35, 2.95]]) { add(new THREE.CylinderGeometry(.21, .2, .1, 24), plain('#a32a2c', .35), x, .72, z); add(new THREE.TorusGeometry(.205, .014, 8, 28), M.steel, x, .68, z, { rx: Math.PI / 2 }); add(new THREE.CylinderGeometry(.03, .03, .66, 10), M.steel, x, .34, z); add(new THREE.CylinderGeometry(.17, .2, .03, 24), M.steel, x, .016, z); add(new THREE.TorusGeometry(.13, .011, 6, 24), M.steel, x, .26, z, { rx: Math.PI / 2 }); contact(x, z, .8, .8); }
 
-const leaves = [];
+const leaves = []; let leafMesh;
 { const [c, g] = canvas(16, 40); for (let y = 0; y < 40; y++) { const w = Math.sin(Math.pow(y / 39, .7) * Math.PI) * 7; for (let x = 0; x < 16; x++) if (Math.abs(x - 7.5) <= w) { g.fillStyle = Math.abs(x - 7.5) < 1 ? '#a9cf7a' : (y + Math.abs(x - 8)) % 7 === 0 ? '#2c5c3c' : x < 8 ? '#4f9457' : '#3a7a4a'; g.fillRect(x, y, 1, 1); } }
   const mat = new THREE.MeshStandardMaterial({ map: texture(c), alphaTest: .5, side: THREE.DoubleSide, roughness: .55 }), geo = new THREE.PlaneGeometry(.34, .95, 1, 6); geo.translate(0, .48, 0); const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, y * y * .5); } geo.computeVertexNormals();
   const pot = group(.72, 0, .72); add(new THREE.CylinderGeometry(.27, .2, .4, 20), plain('#b5583a', .8), 0, .2, 0, { parent: pot }); add(new THREE.CylinderGeometry(.29, .29, .07, 20), plain('#c4663f', .8), 0, .4, 0, { parent: pot }); add(new THREE.CylinderGeometry(.25, .25, .02, 16), plain('#2a1a14', 1), 0, .43, 0, { parent: pot }); contact(0, 0, 1.2, 1.2, pot);
-  for (let i = 0; i < 17; i++) { const h = group(0, .42, 0, i * 2.4, pot), l = new THREE.Mesh(geo, mat), k = i / 17; l.rotation.x = lerp(1.0, .02, k); l.scale.setScalar(lerp(.95, 1.35, k)); l.castShadow = l.receiveShadow = true; h.add(l); leaves.push([l, l.rotation.x, rnd() * 6]); } }
+  for (let i = 0; i < 17; i++) { const h = group(0, .42, 0, i * 2.4, pot), l = new THREE.Object3D(), k = i / 17; l.rotation.x = lerp(1.0, .02, k); l.scale.setScalar(lerp(.95, 1.35, k)); h.add(l); leaves.push([l, l.rotation.x, rnd() * 6]); }
+  leafMesh = new THREE.InstancedMesh(geo, mat, leaves.length); leafMesh.castShadow = leafMesh.receiveShadow = true; leafMesh.frustumCulled = false; scene.add(leafMesh); }
 
 const poster = (i, x, y, z, s, ry) => { const g = group(x, y, z, ry); box(s + .1, s + .1, .04, plain('#1d1512', .5), 0, -s / 2 - .05, .02, { parent: g }); const m = add(new THREE.PlaneGeometry(s, s), covers[i], 0, 0, .045, { parent: g, cast: false }); return m; };
 poster(4, .0, 2.35, .95, .78, Math.PI / 2); poster(1, 0, 2.55, 4.45, .82, Math.PI / 2); poster(6, 0, 1.95, 5.4, .62, Math.PI / 2); poster(3, 1.0, 2.75, 0, .74, 0); poster(7, 1.95, 2.45, 0, .62, 0);
@@ -383,7 +383,7 @@ const pendant = (x, y, z, power, shadow) => {
   const cone = add(new THREE.CylinderGeometry(.3, 1.45, y - .1, 40, 1, true), coneM, 0, -len - (y - .1) / 2, 0, { parent: g, cast: false, receive: false }); cone.renderOrder = 5;
   lamps.push({ g, l, power, inner, bulbM, coneM, phase: x });
 };
-pendant(3.55, 2.72, 2.3, 34, touch ? 1024 : 2048); pendant(5.95, 2.72, 2.3, 34, touch ? 0 : 2048); pendant(4.5, 3.05, 4.7, 22, 0);
+pendant(3.55, 2.72, 2.3, 34, 1024); pendant(5.95, 2.72, 2.3, 34, touch ? 0 : 1024); pendant(4.5, 3.05, 4.7, 22, 0);
 const deskLight = new THREE.PointLight('#ffcf8a', 2.2, 3.2, 1.8); deskLight.position.set(5.62, TOP + .3, 2.12); scene.add(deskLight);
 const neonLight = [new THREE.PointLight('#ff5a3c', 5, 5, 1.7), new THREE.PointLight('#4fd8cc', 3.2, 5, 1.7)]; neonLight[0].position.set(4.2, 3.35, .55); neonLight[1].position.set(5.9, 3.35, .55); scene.add(...neonLight);
 for (const [x, y, z, k] of [[1.3, 3.2, 1.2, 5], [1.7, 2.6, 4.4, 6], [7.3, 2.4, 4.6, 6]]) { const l = new THREE.PointLight('#ffb673', k, 6, 1.6); l.position.set(x, y, z); scene.add(l); }
@@ -444,6 +444,7 @@ const actor = (frames, w, h, x, y, z) => {
   const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2, 0); for (let i = 0; i < 4; i++) geo.attributes.normal.setXYZ(i, 0, .55, .835);
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: first, alphaTest: .5 }); scene.add(m);
   m.userData.show = k => { if (m.userData.k === k) return; m.userData.k = k; mat.map = mat.emissiveMap = m.customDepthMaterial.map = maps[k]; };
+  m.userData.ready = r => { for (const k in maps) r.initTexture(maps[k]); }; // 先把每個動作的圖交給顯示卡，第一次轉身才不會頓
   return m;
 };
 const frames = {}; for (const d of ['front', 'back', 'side']) for (let f = 0; f < 4; f++) frames[d + f] = guest(d, f);
@@ -458,22 +459,45 @@ const notes = Array.from({ length: 5 }, (_, i) => { const c = sprite(p => { p.r(
 const DUST = 170, dustGeo = new THREE.BufferGeometry(), dustPos = new Float32Array(DUST * 3), dustSeed = Array.from({ length: DUST }, () => [between(.6, 7.8), between(.2, 3.4), between(.8, 5.6), rnd() * 6.28]);
 dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3)); const dustMat = new THREE.PointsMaterial({ color: '#ffcf90', size: .024, transparent: true, opacity: .5, depthWrite: false, blending: THREE.AdditiveBlending }); const dust = new THREE.Points(dustGeo, dustMat); dust.frustumCulled = false; scene.add(dust);
 
+/* ───────── 合併：不會動、材質一樣的零件併成一塊，顯示卡一次畫完 ───────── */
+{ scene.updateMatrixWorld(true);
+  const moving = new Set([platter, arm, ...cones, ...lamps.map(L => L.g)]), bins = new Map(), gone = [];
+  const moves = o => { for (let p = o; p; p = p.parent) if (moving.has(p)) return true; return false; };
+  scene.traverse(o => {
+    const mats = [].concat(o.material ?? []);
+    if (!o.isMesh || o.isInstancedMesh || o.customDepthMaterial || moves(o) || mats.some(m => !m.isMeshStandardMaterial || m.transparent)) return;
+    const geo = o.geometry.clone().applyMatrix4(o.matrixWorld), index = geo.index.array, parts = Array.isArray(o.material) ? geo.groups : [{ start: 0, count: index.length, materialIndex: 0 }];
+    for (const part of parts) {
+      const m = mats[part.materialIndex], bare = !m.map && !m.normalMap && !m.emissive.getHex();
+      // 沒有貼圖的素色零件：顏色寫進頂點，不同顏色也能併在一起
+      const key = [bare ? `素${m.roughness}/${m.metalness}/${m.side}` : m.uuid, o.castShadow, o.receiveShadow].join('|');
+      let bin = bins.get(key); if (!bin) { const mat = bare ? m.clone() : m; if (bare) { mat.color.set('#ffffff'); mat.vertexColors = true; } bins.set(key, bin = { mat, bare, cast: o.castShadow, receive: o.receiveShadow, position: [], normal: [], uv: [], color: [], index: [] }); }
+      const seen = new Map(), { position: P, normal: N, uv: U } = geo.attributes;
+      for (let i = part.start; i < part.start + part.count; i++) { const v = index[i]; let k = seen.get(v); if (k === undefined) { k = bin.position.length / 3; seen.set(v, k); bin.position.push(P.getX(v), P.getY(v), P.getZ(v)); bin.normal.push(N.getX(v), N.getY(v), N.getZ(v)); bin.uv.push(U.getX(v), U.getY(v)); if (bare) bin.color.push(m.color.r, m.color.g, m.color.b); } bin.index.push(k); }
+    }
+    gone.push(o);
+  });
+  gone.forEach(o => { o.removeFromParent(); });
+  for (const b of bins.values()) { const g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['uv', 2], ...(b.bare ? [['color', 3]] : [])]) g.setAttribute(k, new THREE.Float32BufferAttribute(b[k], n)); g.setIndex(b.index); const m = new THREE.Mesh(g, b.mat); m.castShadow = b.cast; m.receiveShadow = b.receive; scene.add(m); }
+}
+
 /* ───────── 鏡頭與後製 ───────── */
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
 document.body.prepend(renderer.domElement);
 const el = renderer.domElement; el.setAttribute('aria-label', '唱片行櫃台一角的立體場景'); el.setAttribute('role', 'img');
 const camera = new THREE.PerspectiveCamera(24, 1, .5, 60);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 }));
-composer.addPass(new RenderPass(scene, camera));
+// 只有畫店面的這張需要抗鋸齒，後面的光暈和模糊用普通的就好
+const shop = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: touch ? 2 : 4 });
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
 // 有些顯示卡會在個別像素算出 NaN 或無限大，光暈會把它暈成一整片黑：先用旁邊的像素補起來，太亮的也壓住
-const clean = new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform sampler2D tDiffuse;
+const clean = new ShaderPass({ uniforms: { shop: { value: null } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D shop;
   bool broken(float v){return (floatBitsToUint(v)&0x7f800000u)==0x7f800000u||abs(v)>1000.;}
-  vec4 get(ivec2 p){vec3 c=texelFetch(tDiffuse,clamp(p,ivec2(0),textureSize(tDiffuse,0)-1),0).rgb;if(broken(c.r)||broken(c.g)||broken(c.b))return vec4(0.);return vec4(clamp(c,0.,48.),1.);}
+  vec4 get(ivec2 p){vec3 c=texelFetch(shop,clamp(p,ivec2(0),textureSize(shop,0)-1),0).rgb;if(broken(c.r)||broken(c.g)||broken(c.b))return vec4(0.);return vec4(clamp(c,0.,48.),1.);}
   void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 c=get(p);
   for(int r=1;r<=4&&c.a<.5;r++)c=get(p+ivec2(r,0))+get(p-ivec2(r,0))+get(p+ivec2(0,r))+get(p-ivec2(0,r));
-  gl_FragColor=vec4(c.a>0.?c.rgb/c.a:vec3(0.),1.);}` }); composer.addPass(clean);
+  gl_FragColor=vec4(c.a>0.?c.rgb/c.a:vec3(0.),1.);}` }); clean.uniforms.shop.value = shop.texture; composer.addPass(clean);
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .42, .55, .95); composer.addPass(bloom);
 // 移軸模糊：上下兩端失焦，看起來像小模型
 const tilt = new ShaderPass({ uniforms: { tDiffuse: { value: null }, res: { value: new THREE.Vector2() }, focus: { value: .5 }, amount: { value: 1 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -481,10 +505,23 @@ const tilt = new ShaderPass({ uniforms: { tDiffuse: { value: null }, res: { valu
   void main(){float d=smoothstep(.2,.62,abs(u.y-focus)),r=d*amount*res.y*.011;vec3 c=texture2D(tDiffuse,u).rgb;
   if(r>.4){vec3 s=c;float n=1.;for(int i=1;i<22;i++){float a=float(i)*2.39996,q=sqrt(float(i)/22.)*r;s+=min(texture2D(tDiffuse,u+vec2(cos(a),sin(a))*q/res).rgb,vec3(6.));n+=1.;}c=s/n;}
   vec2 v=(u-.5)*vec2(1.05,1.);c*=1.-smoothstep(.32,.86,length(v))*.72;gl_FragColor=vec4(c,1.);}` }); composer.addPass(tilt); composer.addPass(new OutputPass());
+const draw = dt => { renderer.setRenderTarget(shop); renderer.clear(); renderer.render(scene, camera); composer.render(dt); };
 
-let ratio = Math.min(devicePixelRatio || 1, touch ? 1.25 : 2), view = { az: .56, el: .4, dist: 14 }, want = { az: .56, el: .4 };
-const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); camera.aspect = w / h; const across = w / h > 1 ? 10.6 : lerp(4.9, 10.6, clamp((w / h - .5) / .5, 0, 1)), t = Math.tan(camera.fov * Math.PI / 360); view.dist = Math.max(across / (2 * t * camera.aspect), 6.5 / (2 * t)); camera.updateProjectionMatrix(); tilt.uniforms.res.value.set(w * ratio, h * ratio); };
+// 畫質分四級：解析度倍率、抗鋸齒、走動時每格更新幾盞燈的影子
+const LEVELS = [[1, touch ? 2 : 4, 3], [.85, touch ? 2 : 4, 1], [.72, 2, 1], [.6, 2, 1]], sharp = Math.min(devicePixelRatio || 1, touch ? 1.25 : 1.5);
+let level = 0, ratio = sharp, view = { az: .56, el: .4, dist: 14 }, want = { az: .56, el: .4 };
+const resize = () => { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h); shop.setSize(Math.floor(w * ratio), Math.floor(h * ratio)); camera.aspect = w / h; const across = w / h > 1 ? 10.6 : lerp(4.9, 10.6, clamp((w / h - .5) / .5, 0, 1)), t = Math.tan(camera.fov * Math.PI / 360); view.dist = Math.max(across / (2 * t * camera.aspect), 6.5 / (2 * t)); camera.updateProjectionMatrix(); tilt.uniforms.res.value.set(w * ratio, h * ratio); };
 addEventListener('resize', resize); resize();
+const setLevel = n => { level = n; ratio = Math.max(Math.min(sharp, .65), sharp * LEVELS[n][0]); if (shop.samples !== LEVELS[n][1]) { shop.samples = LEVELS[n][1]; shop.dispose(); } resize(); };
+// 每 40 格（或 1.5 秒）算一次平均；一路調到底也沒變快，代表不是畫質的問題（例如省電模式鎖在 30 格），就調回最漂亮的
+const pace = { sum: 0, n: 0, first: 0, done: false, fps: 0 };
+const watchPace = raw => { if (raw > 1.5) { pace.sum = pace.n = 0; return; } pace.sum += raw; if (++pace.n < 40 && (pace.n < 6 || pace.sum < 1.5)) return; const avg = pace.sum / pace.n; pace.sum = pace.n = 0; pace.fps = Math.round(1 / avg);
+  if (!$('fps').hidden) $('fps').textContent = `每秒 ${pace.fps} 格・畫質 ${4 - level}/4・${el.width}×${el.height}`;
+  if (pace.done || avg < .021) return; if (!level) pace.first = avg; if (level < 3) setLevel(level + 1); else { pace.done = true; if (avg > pace.first * .9) setLevel(0); } };
+// 影子：走動時每格更新，站著時輪流慢慢更新
+const shaded = [...lamps.map(L => L.l).filter(l => l.castShadow), moon]; shaded.forEach(l => { l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; });
+const castShadows = busy => { if (shown < 3) shaded.forEach(l => { l.shadow.needsUpdate = true; }); else if (!busy) { if (shown % 5 === 0) shaded[shown / 5 % shaded.length].shadow.needsUpdate = true; } else for (let i = 0; i < Math.min(LEVELS[level][2], shaded.length); i++) shaded[(shown + i) % shaded.length].shadow.needsUpdate = true; };
+for (const m of [you, boss, kitty]) m.userData.ready(renderer);
 
 // 開場時看一眼自己畫出來的東西：中間幾乎全黑就關掉光暈和模糊，至少看得到店
 const [peekC, peek] = canvas(24, 24);
@@ -505,7 +542,7 @@ const next = () => { if (typed < text.length) { typed = text.length; $('line').t
 $('play').onclick = () => setPlay(!state.playing); $('mood').onclick = () => setMood(!state.dusk); $('lamp').onclick = () => setLamp(!state.lamp); $('hint').onclick = talk; $('talk').onclick = next;
 const KEY = { ArrowUp: 'u', w: 'u', ArrowDown: 'd', s: 'd', ArrowLeft: 'l', a: 'l', ArrowRight: 'r', d: 'r' }; let tabbed = false;
 addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; const k = KEY[e.key] || KEY[e.key.toLowerCase()]; if (e.key === 'Tab') tabbed = true;
-  if (k) { e.preventDefault(); tabbed = false; keys[k] = true; goal = null; } else if (e.key === 'Enter' && !e.repeat && !(tabbed && e.target.closest('button'))) { if (talking) { e.preventDefault(); next(); } else if (near()) { e.preventDefault(); talk(); } } else if (e.key === 'Escape' && talking) { typed = text.length; next(); } });
+  if (k) { e.preventDefault(); tabbed = false; keys[k] = true; goal = null; } else if (e.key === 'Enter' && !e.repeat && !(tabbed && e.target.closest('button'))) { if (talking) { e.preventDefault(); next(); } else if (near()) { e.preventDefault(); talk(); } } else if (e.key === 'Escape' && talking) { typed = text.length; next(); } else if (e.key.toLowerCase() === 'f') { $('fps').hidden = !$('fps').hidden; $('fps').textContent = pace.fps ? `每秒 ${pace.fps} 格・畫質 ${4 - level}/4・${el.width}×${el.height}` : '測量中…'; } });
 addEventListener('keyup', e => { const k = KEY[e.key] || KEY[e.key.toLowerCase()]; if (k) keys[k] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; }); addEventListener('pointerdown', () => { tabbed = false; });
 const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); let drag = null;
 el.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, az: want.az, el: want.el, moved: false }; el.setPointerCapture(e.pointerId); });
@@ -520,18 +557,17 @@ const start = d => { if (d?.pos) { Object.assign(pos, d.pos); Object.assign(want
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 
 /* ───────── 每一格 ───────── */
-const target = new THREE.Vector3(4.3, 1.4, 2.3), v3 = new THREE.Vector3(), cA = new THREE.Color(), cB = new THREE.Color(); let last = performance.now(), T = 0, duskK = state.dusk ? 1 : 0, lampK = state.lamp ? 1 : 0, spin = 0, slow = 0, shown = 0;
+const target = new THREE.Vector3(4.3, 1.4, 2.3), v3 = new THREE.Vector3(), cA = new THREE.Color(), cB = new THREE.Color(); let last = performance.now(), T = 0, duskK = state.dusk ? 1 : 0, lampK = state.lamp ? 1 : 0, spin = 0, shown = 0, stride = 0;
 const move = dt => { let mx = 0, mz = 0; const f = (keys.u ? 1 : 0) - (keys.d ? 1 : 0), r = (keys.r ? 1 : 0) - (keys.l ? 1 : 0), s = Math.sin(view.az), c = Math.cos(view.az);
-  if (talking) return false; if (f || r) { mx = -s * f + c * r; mz = -c * f - s * r; } else if (goal) { mx = goal.x - pos.x; mz = goal.z - pos.z; if (Math.hypot(mx, mz) < .06) { goal = null; const go = after; after = null; go?.(); return false; } } else return false;
-  const len = Math.hypot(mx, mz), step = Math.min(2.5 * dt, goal ? len : 9), dx = mx / len * step, dz = mz / len * step, x0 = pos.x, z0 = pos.z;
+  if (talking || !(f || r || goal)) { stride = 0; return false; } stride = lerp(stride, 1, 1 - Math.exp(-dt * 14)); if (f || r) { mx = -s * f + c * r; mz = -c * f - s * r; } else if (goal) { mx = goal.x - pos.x; mz = goal.z - pos.z; if (Math.hypot(mx, mz) < .06) { goal = null; const go = after; after = null; go?.(); return false; } } else return false;
+  const len = Math.hypot(mx, mz), step = Math.min(2.6 * stride * dt, goal ? len : 9), dx = mx / len * step, dz = mz / len * step, x0 = pos.x, z0 = pos.z;
   if (!blocked(pos.x + dx, pos.z + dz)) { pos.x += dx; pos.z += dz; } else if (!blocked(pos.x + dx, pos.z)) pos.x += dx; else if (!blocked(pos.x, pos.z + dz)) pos.z += dz;
   const gx = pos.x - x0, gz = pos.z - z0, moved = Math.hypot(gx, gz); if (moved < step * .12) { goal = null; return false; }
   const right = gx * c - gz * s, away = -gx * s - gz * c; if (Math.abs(right) > Math.abs(away) * 1.15) { dir = 'side'; facing = right > 0 ? 1 : -1; } else dir = away > 0 ? 'back' : 'front'; walkT += moved * 4.2; return true; };
 
 const tick = now => {
   requestAnimationFrame(tick); if (document.hidden) { last = now; return; } const raw = (now - last) / 1000, dt = Math.min(.05, raw); last = now; T += dt; shown++;
-  // 跑不動就降解析度
-  if (shown > 40) { slow = raw > .042 ? slow + 1 : Math.max(0, slow - .5); if (slow > 45 && ratio > .8) { ratio = Math.max(.75, ratio * .8); slow = 0; resize(); } }
+  if (shown > 12) watchPace(raw);
   const t = calm ? 0 : T, walking = move(dt), beat = state.playing ? (T * 1.75) % 1 : 1;
   duskK = lerp(duskK, state.dusk ? 1 : 0, 1 - Math.exp(-dt * 2.2)); lampK = lerp(lampK, state.lamp ? 1 : 0, 1 - Math.exp(-dt * 7));
   view.az = lerp(view.az, want.az + Math.sin(t * .22) * .025, 1 - Math.exp(-dt * 5)); view.el = lerp(view.el, want.el, 1 - Math.exp(-dt * 5));
@@ -545,12 +581,12 @@ const tick = now => {
   lamps.forEach(L => { L.g.rotation.z = Math.sin(t * .9 + L.phase) * .012; L.g.rotation.x = Math.cos(t * .7 + L.phase * 2) * .009; L.l.intensity = L.power * lampK * lerp(1, .7, duskK); L.coneM.uniforms.k.value = lampK * lerp(1, .55, duskK); L.inner.color.set('#ffb866').multiplyScalar(.06 + 1.5 * lampK); L.bulbM.color.set('#ffd9a0').multiplyScalar(.1 + 5 * lampK); });
   const flick = !calm && T % 9 > 8.7 && Math.sin(T * 90) > .1 ? .35 : 1; neonMat[0].color.set('#ff5a3c').multiplyScalar(3.4 * flick); neonLight[0].intensity = (5 + kick * 2.5) * flick * lerp(1, .5, duskK); neonLight[1].intensity = (3.2 + kick * 1.5) * lerp(1, .5, duskK);
   moon.color.copy(cA.set('#86a8ff')).lerp(cB.set('#ff9a4c'), duskK); moon.intensity = lerp(210, 540, duskK); hemi.color.copy(cA.set('#7f8fc4')).lerp(cB.set('#ffc193'), duskK); hemi.intensity = lerp(.9, 1.3, duskK); skyU.dusk.value = duskK; skyU.time.value = t; steamU.time.value = t; steam.rotation.y = view.az;
-  leaves.forEach(([l, r, p]) => { l.rotation.x = r + Math.sin(t * .8 + p) * .012; });
+  leaves.forEach(([l, r, p], i) => { l.rotation.x = r + Math.sin(t * .8 + p) * .012; l.updateWorldMatrix(true, false); leafMesh.setMatrixAt(i, l.matrixWorld); }); leafMesh.instanceMatrix.needsUpdate = true;
   dustSeed.forEach(([x, y, z, p], i) => { dustPos[i * 3] = x + Math.sin(t * .16 + p) * .35; dustPos[i * 3 + 1] = (y + t * .018 + Math.sin(t * .3 + p * 2) * .1) % 3.5; dustPos[i * 3 + 2] = z + Math.cos(t * .13 + p) * .35; }); dustGeo.attributes.position.needsUpdate = true;
   if (talking && typed < text.length) { typed = Math.min(text.length, typed + dt * 16); $('line').textContent = text.slice(0, Math.floor(typed)); }
   const show = near() && !walking; $('hint').hidden = !show; if (show) { v3.set(pos.x, 1.86, pos.z).project(camera); $('hint').style.left = clamp((v3.x * .5 + .5) * innerWidth, 90, innerWidth - 90) + 'px'; $('hint').style.top = (.5 - v3.y * .5) * innerHeight + 'px'; }
-  tilt.uniforms.focus.value = .5; composer.render(dt);
-  if ((shown === 2 || shown === 20) && bloom.enabled && looksBlack()) { bloom.enabled = tilt.enabled = false; composer.render(dt); }
+  castShadows(walking || Math.abs(want.az - view.az) > .03); draw(dt);
+  if ((shown === 2 || shown === 20) && bloom.enabled && looksBlack()) { bloom.enabled = tilt.enabled = false; draw(dt); }
   if (shown === 2) { boot.done = true; $('load').classList.add('off'); }
 };
 requestAnimationFrame(tick);
