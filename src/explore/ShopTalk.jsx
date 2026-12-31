@@ -10,15 +10,20 @@ export const ShopTalk = ({ talk, enabled, nowPlayingDate, canRecommend, onPlay, 
     const onDeck = nowPlayingDate === record.date;
     const canPlay = Boolean(getYouTubeId(record.youtube));
     const primaryRef = useRef(null);
+    const anotherRef = useRef(null);
+    // 按 Enter 會按到的按鈕：主要按鈕；這張已經在唱盤上、按不了的時候換成「再推薦一張」
+    const enterButton = () => [primaryRef.current, anotherRef.current].find(b => b && !b.disabled);
 
     // 每換一張就把焦點放回主要按鈕，用鍵盤的人按 Enter 就能聽
-    useEffect(() => { primaryRef.current?.focus({ preventScroll: true }); }, [record.date]);
+    useEffect(() => { enterButton()?.focus({ preventScroll: true }); }, [record.date]);
 
     useEffect(() => {
         if (!enabled) return;
         const onKey = (e) => {
             if (e.metaKey || e.ctrlKey || e.altKey) return;
             if (e.key === 'Escape') { e.preventDefault(); onClose(); }
+            // 點過對話框的空白處，焦點就不在按鈕上了，Enter 一樣要有反應
+            else if (e.key === 'Enter' && !e.repeat && !e.target.closest?.('button, a')) { e.preventDefault(); enterButton()?.click(); }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
@@ -65,7 +70,7 @@ export const ShopTalk = ({ talk, enabled, nowPlayingDate, canRecommend, onPlay, 
                     ) : (
                         <button ref={primaryRef} type="button" className="shop-btn shop-btn--primary" onClick={() => onRead(record)}>閱讀這天 →</button>
                     )}
-                    {canRecommend && <button type="button" className="shop-btn" onClick={onAnother}>再推薦一張</button>}
+                    {canRecommend && <button ref={anotherRef} type="button" className="shop-btn" onClick={onAnother}>再推薦一張</button>}
                 </div>
             </div>
         </div>

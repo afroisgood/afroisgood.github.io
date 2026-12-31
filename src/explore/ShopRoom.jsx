@@ -470,6 +470,20 @@ export const ShopRoom = ({ character, crates, enabled, onOpenCrate, onTalk, onCh
         actRef.current = nearCrate ? () => onOpenCrate(nearCrate) : atCounter ? onTalk : null;
     });
 
+    // 用滑鼠按過的按鈕（切換到唱片行、轉視角…）會留著焦點，這時 Enter 要留給眼前的木箱或店長；
+    // 只有用 Tab 移到按鈕上，Enter 才是按那顆按鈕。點滑鼠或開始走路就重新算
+    const tabbedRef = useRef(false);
+    useEffect(() => {
+        const onKey = (e) => { if (e.key === 'Tab') tabbedRef.current = true; };
+        const onPointerDown = () => { tabbedRef.current = false; };
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('pointerdown', onPointerDown);
+        return () => {
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('pointerdown', onPointerDown);
+        };
+    }, []);
+
     // 店內導覽：點選單外面或按 Esc 收起來
     useEffect(() => {
         if (!guideOpen) return;
@@ -509,10 +523,9 @@ export const ShopRoom = ({ character, crates, enabled, onOpenCrate, onTalk, onCh
         const onDown = (e) => {
             if (isTyping(document.activeElement) || e.metaKey || e.ctrlKey || e.altKey) return;
             const dir = DIRS[e.key];
-            if (dir) { e.preventDefault(); hold(dir, true); return; }
+            if (dir) { e.preventDefault(); tabbedRef.current = false; hold(dir, true); return; }
             if (e.key === 'Enter') {
-                // 焦點在按鈕上時讓 Enter 照常按下那顆按鈕
-                if (e.target.closest?.('button, a')) return;
+                if (tabbedRef.current && e.target.closest?.('button, a')) return;
                 const act = actRef.current;
                 if (act) { e.preventDefault(); act(); }
             } else if (!e.repeat && (e.key === 'q' || e.key === 'Q')) turn(-1);
