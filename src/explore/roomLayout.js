@@ -17,9 +17,10 @@ const AISLE = 170;            // 兩排之間的走道
 const SIDE = 110;             // 木箱排到牆邊留的空間
 const ENTRY = 210;            // 最前面一排到門口牆之間
 const BACK_GAP = 8;
-const KEEPER_SPACE = 52;      // 櫃台後面站店長的空間
-const BODY_R = 18;            // 角色的身體半徑（撞牆、撞木箱用）
-const WALL_PAD = 26;
+const KEEPER_SPACE = 84;      // 櫃台後面站店長的空間
+const KEEPER_Z = 48;          // 店長離後牆多遠：紙片人往後仰、又會轉向鏡頭，太近頭會插進牆裡
+const BODY_R = 32;            // 角色離木箱、櫃台至少多遠；紙片人往後仰，太近上半身會插進去
+const WALL_PAD = 46;          // 角色離牆至少多遠，一樣是為了不讓頭插進牆裡
 const NAV_CELL = 20;
 
 const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
@@ -73,7 +74,7 @@ export const layoutRoom = (crates, sections) => {
 
     const counter = { x: ox + w - SIDE - COUNTER.w / 2 + 40, z: oz + KEEPER_SPACE + COUNTER.d / 2 };
     counter.stand = { x: counter.x - 40, z: counter.z + COUNTER.d / 2 + 42 };
-    const keeper = { x: counter.x - 10, z: oz + KEEPER_SPACE / 2 };
+    const keeper = { x: counter.x - 10, z: oz + KEEPER_Z };
 
     out.crates = spots;
     out.counter = counter;

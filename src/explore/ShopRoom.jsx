@@ -402,10 +402,10 @@ const RoomScenery = memo(({ room, crates, rot, nearIdx, onCrateClick, onCrateFoc
                 front={(t) => <Plane w={46} h={62} className="room-speaker" t={t} />}
             />
 
-            {/* 櫃台上方吊著的 NOW PLAYING 牌 */}
+            {/* 櫃台上方吊著的 NOW PLAYING 牌：要離後牆超過半塊牌子寬，轉向鏡頭時才不會插進牆裡 */}
             <div
                 className="room-plane room-bill room-nowplaying"
-                style={{ width: 230, height: 84, transformOrigin: '50% 50%', transform: bill(counter.x - 125, -252, keeper.z) }}
+                style={{ width: 230, height: 84, transformOrigin: '50% 50%', transform: bill(counter.x - 125, -276, counter.z) }}
             >
                 <span className="shop-pixel-text room-nowplaying__label">{nowPlaying ? 'NOW PLAYING' : 'ON THE DECK'}</span>
                 {nowPlaying ? (
