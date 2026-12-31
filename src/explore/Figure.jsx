@@ -13,10 +13,9 @@ const figureSrc = (who, frame) => {
 export const Figure = ({ who, frame = 0, scale = 3, style }) => (
     <img
         src={figureSrc(who, frame)}
-        width={32 * scale}
-        height={48 * scale}
         alt=""
         draggable={false}
-        style={{ display: 'block', flex: 'none', maxWidth: 'none', imageRendering: 'pixelated', ...style }}
+        // 尺寸寫在 style 裡：只寫 width／height 屬性會被全站的 img { height: auto } 蓋掉，放進有固定高度的框就被壓扁
+        style={{ width: 32 * scale, height: 48 * scale, display: 'block', flex: 'none', maxWidth: 'none', imageRendering: 'pixelated', ...style }}
     />
 );

@@ -36,7 +36,7 @@ export const ShopTalk = ({ talk, solid = false, enabled, nowPlayingDate, canReco
                 <div className="shop-talk__head">
                     <span className="shop-talk__portrait">
                         {solid
-                            ? <Figure who="keeper" scale={3} style={{ marginTop: -4 }} />
+                            ? <Figure who="keeper" scale={2} />
                             : <PixelSprite character={SHOPKEEPER} scale={3} flip style={{ marginTop: 6 }} />}
                     </span>
                     <div className="shop-talk__speech">
