@@ -3,6 +3,7 @@
 
 import { formatDateString, isAtMinMonth } from '../utils/dateUtils';
 import { Cover } from './Cover';
+import { SheetEdge } from './TornEdge';
 
 const WallTile = ({ date, record, isSelected, onPick }) => (
     <button
@@ -34,6 +35,7 @@ export const MonthWall = ({ month, data, selectedDate, onPick, onMonthChange }) 
     return (
         <main className="wall wood">
             <div className="sheet">
+                <SheetEdge />
                 <div className="sheet__paper paper">
                     <header className="wall__head">
                         <div>

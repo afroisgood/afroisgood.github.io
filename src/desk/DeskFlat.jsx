@@ -2,13 +2,13 @@
 // 當天的紙用 CSS 變形貼上去，位置跟 3D 版一樣。跑不動 3D 的裝置用這個，3D 載入前也先看到它。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { canvas, drawText, textWidth } from '../explore/shop3d/draw';
-import { createPageCanvas, loadPageFonts, paintPage } from './calendarPage';
+import { createPageCanvas, loadPageFonts, paintPage, tearPage } from './calendarPage';
 import { loadDeskCover } from './covers';
 import { isTall } from './deskView';
 import FLAT from './deskFlat.json';
 
-// 一張紙。lit：貼在底圖上，用底圖那張空白紙的光影（紙是白的，用相乘疊上去）；沒有 lit 的是翻到一半的紙
-const Sheet = ({ page, matrix, lit = false, className = '', onDone }) => {
+// 一張紙。lit：貼在底圖上，用底圖那張空白紙的光影（紙是白的，用相乘疊上去）；沒有 lit 的是翻到一半的紙。tear：這張上緣撕破了
+const Sheet = ({ page, matrix, lit = false, tear = null, className = '', onDone }) => {
     const boxRef = useRef(null);
     useEffect(() => {
         let live = true;
@@ -16,10 +16,11 @@ const Sheet = ({ page, matrix, lit = false, className = '', onDone }) => {
         Promise.all([loadDeskCover(page.record), loadPageFonts()]).then(([cover]) => {
             if (!live) return;
             paintPage(paper, page, cover, lit);
+            if (tear !== null) tearPage(paper, tear);
             boxRef.current?.replaceChildren(paper[0]);
         });
         return () => { live = false; };
-    }, [page.key, page.record, page.blank, lit]); // eslint-disable-line react-hooks/exhaustive-deps -- page 每次都是新的物件，內容沒變就不用重畫
+    }, [page.key, page.record, page.blank, lit, tear]); // eslint-disable-line react-hooks/exhaustive-deps -- page 每次都是新的物件，內容沒變就不用重畫
     return <div ref={boxRef} className={`desk-flat__sheet ${className}`} style={{ '--place': `matrix3d(${matrix})` }} onAnimationEnd={onDone} />;
 };
 
@@ -80,7 +81,7 @@ export const DeskFlat = ({ page, before }) => {
                     {/* 旁邊那疊有一角壓在日曆底板下面，把底板的範圍挖掉 */}
                     {before && (
                         <div className="desk-flat__pile" style={{ clipPath: `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[...shot.block, shot.block[0]].map(([x, y]) => `${x}px ${y}px`).join(', ')}, 0 0)` }}>
-                            <Sheet page={before} matrix={shot.pile} lit />
+                            <Sheet page={before} matrix={shot.pile} lit tear={shot.tear} />
                         </div>
                     )}
                     <img className="desk-flat__sheet" src={yearImage(desk.now.year)} alt="" style={{ '--place': `matrix3d(${shot.year})`, width: 230, height: 70, mixBlendMode: 'normal' }} />

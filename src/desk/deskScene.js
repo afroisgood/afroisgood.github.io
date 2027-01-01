@@ -5,7 +5,7 @@ import '../explore/shop3d/savings.js'; // 燈光的省電寫法，跟唱片行�
 import { reseed } from '../explore/shop3d/draw.js';
 import { PAGE } from './calendarPage.js';
 import { createLens } from './deskLens.js';
-import { createBackMaterial, createLeaf } from './deskLeaf.js';
+import { createBackMaterial, createLeaf, createTears } from './deskLeaf.js';
 import { STACK, calendarBlock, coffee, contactShadow, createKit, deskWood, lampAir, pencil, recordAndSleeve, sleepingCat } from './deskProps.js';
 import { DESK_VIEWS, isTall } from './deskView.js';
 
@@ -37,7 +37,7 @@ export const createDesk = ({ mount, loadCover, calm = false, on }) => {
     el.className = 'desk-canvas';
     const lens = createLens(renderer);
     const camera = new THREE.PerspectiveCamera(24, 1, 1, 90);
-    const back = createBackMaterial();
+    const back = createBackMaterial(), tears = createTears();
 
     let dead = false, raf = 0, still = 0, world = null, tall = null;
     let size = { w: 0, h: 0, hero: 0 }, rise = 0; // rise：進站時日曆先放在螢幕正中間，翻完才升到上半部（0～1）
@@ -105,7 +105,7 @@ export const createDesk = ({ mount, loadCover, calm = false, on }) => {
 
     /* ── 紙 ── */
     const addSheet = (page, at, p) => {
-        const leaf = spare.pop() ?? createLeaf(back);
+        const leaf = spare.pop() ?? createLeaf(back, tears);
         const sheet = { page, leaf, p, goal: p, wait: 0, time: TURN_S };
         sheets.splice(at, 0, sheet);
         world.block.group.add(leaf.group);
@@ -131,10 +131,13 @@ export const createDesk = ({ mount, loadCover, calm = false, on }) => {
             const before = i ? sheets[i - 1].p : 1, n = page.serial;
             const tip = page.bare ? 0 : smooth((before - 0.5) / 0.5) * (1 - smooth(p * 4)); // 最上面那張的下緣微微翹著
             const up = smooth(p / 0.5) * (1 - smooth((p - 0.5) / 0.5)), go = smooth((p - 0.3) / 0.7), air = Math.sin(go * Math.PI);
-            leaf.shape(s => tip * 0.32 * smooth((s - 0.84) / 0.16) + up * 2.5 * smooth((s - 0.05) / 0.95) * (1 - 0.35 * s) + go * 0.05 * Math.sin(s * 3));
+            // 落到旁邊那疊的紙要攤平：每張擺的角度不同，只要有一點彎，底下那張就會穿上來。只有最上面那張的下緣微微翹
+            const above = sheets.slice(i + 1).reduce((n, s) => n + s.p, 0), loose = go * (1 - smooth(above * 2));
+            leaf.shape(s => tip * 0.32 * smooth((s - 0.84) / 0.16) + up * 2.5 * smooth((s - 0.05) / 0.95) * (1 - 0.35 * s) + loose * 0.14 * smooth((s - 0.6) / 0.4));
+            leaf.tear(go > 0);
             leaf.group.position.set(
                 mix(0, pile.x + (n * 37 % 7 - 3) * 0.03, go),
-                mix(0.1 + STACK + 0.03 + (current - i) * 0.006, 0.07 + (i - current) * 0.007, go) + air * 1.7,
+                mix(0.1 + STACK + 0.03 + (current - i) * 0.006, 0.089 - Math.min(above, 7) * 0.011, go) + air * 1.7,
                 mix(0, pile.z - calendar.z, go) - PAGE.h / 2,
             );
             leaf.group.rotation.set(air * 0.25, go * (0.42 - (n * 53 % 9) * 0.035), air * 0.2);
@@ -344,6 +347,7 @@ export const createDesk = ({ mount, loadCover, calm = false, on }) => {
             [...sheets.map(s => s.leaf), ...spare].forEach(leaf => leaf.dispose());
             back.map.dispose();
             back.dispose();
+            tears.dispose();
             lens.dispose();
             renderer.dispose();
             renderer.forceContextLoss();

@@ -1,6 +1,7 @@
 // 桌上日曆的一張紙：日期資料怎麼整理、怎麼畫到畫布上（3D 版貼在紙上用）。
 // 封面滿版在上，日期在下；油墨是一格一格的像素，封面是原圖。
 import { between, canvas, pick, reseed, rnd, shade } from '../explore/shop3d/draw.js';
+import { pageTear } from './tornEdge.js';
 
 /** 紙的大小（3D 場景的單位） */
 export const PAGE = { w: 2.7, h: 3.42 };
@@ -57,6 +58,12 @@ const paperGrain = (px, w, h, color) => {
 };
 
 export const createPageCanvas = () => canvas(Math.round(PAGE.w * CELLS) * S, Math.round(PAGE.h * CELLS) * S);
+
+/** 平面版旁邊那疊：底圖的紙上緣已經撕破了，印的東西只到斷口為止。serial：底圖那張用的是哪一種破法 */
+export const tearPage = ([c, g], serial) => {
+    const scale = c.width / PAGE.w;
+    for (let x = 0; x < c.width; x++) g.clearRect(x, 0, 1, pageTear(x / c.width, serial).inner * scale);
+};
 
 /**
  * 畫一張。page 給 null 是紙的背面；cover：封面圖，還沒載到給 null，先留一塊淡色。

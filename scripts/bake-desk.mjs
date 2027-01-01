@@ -32,7 +32,7 @@ const bake = async ([name, shot]) => {
             const desk = createDesk({ mount: document.getElementById('mount'), loadCover: async () => null, on: { ready, fail: failed } });
             window.desk = desk;
             desk.resize(w, h, h);
-            desk.open(bare(20), [bare(17), bare(18), bare(19)]);
+            desk.open(bare(20), [bare(17), bare(18), bare(19)]); // 最上面是 19：撕口的樣子也要記下來（回傳的 tear）
         });
         await new Promise(ok => setTimeout(ok, 4000)); // 等停下來那張細的畫完
         const { PAGE } = await import('/src/desk/calendarPage.js');
@@ -67,7 +67,7 @@ const bake = async ([name, shot]) => {
         }, []).slice(0, -1);
         const block2D = [...half(corners), ...half([...corners].reverse())].map(p => p.map(Math.round));
         const [pile, page] = groups.slice(-2);
-        return { block: block2D, year: place(sign, onSign), pile: place(pile, onSheet), page: place(page, onSheet) };
+        return { tear: 19, block: block2D, year: place(sign, onSign), pile: place(pile, onSheet), page: place(page, onSheet) };
     }, { ...shot, tall: name === 'tall', sheet: SHEET });
     const png = await page.screenshot({ type: 'png' });
     mkdirSync('public/desk', { recursive: true });

@@ -138,6 +138,7 @@ export const pencil = (kit, x, z, ry) => {
     kit.cyl(0.065, 0.065, 0.16, plain('#c9576a', 0.8), 1.27, 0, 0, opts);
     kit.cyl(0.064, 0.012, 0.26, plain('#e6c394', 0.8), -1.18, 0, 0, tip);
     kit.cyl(0.02, 0.004, 0.07, plain('#1a1414', 0.6), -1.3, 0, 0, tip);
+    for (const part of g.children) part.material.shadowSide = THREE.FrontSide; // 鉛筆太細又貼著桌面，照預設畫法影子只會剩一圈虛線
 };
 
 const grooves = (label) => {
@@ -170,14 +171,14 @@ export const contactShadow = (kit, z, w, d) => {
     kit.add(new THREE.PlaneGeometry(w, d), mat, 0, 0.012, z, { rx: -Math.PI / 2, cast: false, receive: false });
 };
 
-/** 檯燈的光束和空氣裡的灰塵 */
+/** 檯燈的光束和空氣裡的灰塵。邊緣平滑時 u.y 會算出一點點負數，要先擋掉：負數開次方有的顯示卡會變成一圈白線 */
 export const lampAir = (kit, wide) => {
     const from = new THREE.Vector3(-5.2, 7.5, -3.4), to = new THREE.Vector3(-1, 0, 0);
     const beam = kit.add(new THREE.CylinderGeometry(0.2, 3.2, from.distanceTo(to), 48, 1, true), new THREE.ShaderMaterial({
         uniforms: { c: { value: new THREE.Color('#ffb060') } },
         transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         vertexShader: 'varying vec2 u;varying vec3 n,v;void main(){u=uv;n=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);v=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
-        fragmentShader: 'varying vec2 u;varying vec3 n,v;uniform vec3 c;void main(){float e=pow(abs(dot(normalize(n),normalize(v))),1.6),f=pow(u.y,1.4)*smoothstep(1.,.97,u.y);gl_FragColor=vec4(c*.035*e*f,1.);}',
+        fragmentShader: 'varying vec2 u;varying vec3 n,v;uniform vec3 c;void main(){float e=pow(abs(dot(normalize(n),normalize(v))),1.6),f=pow(max(u.y,0.),1.4)*(1.-smoothstep(.97,1.,u.y));gl_FragColor=vec4(c*.035*e*f,1.);}',
     }), 0, 0, 0, { cast: false, receive: false });
     beam.position.copy(from).add(to).multiplyScalar(0.5);
     beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), from.clone().sub(to).normalize());

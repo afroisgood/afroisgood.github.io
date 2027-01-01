@@ -1,6 +1,7 @@
 // 前幾天撕下的：選到那天的前七張，一張張小日曆紙排在桌上，手機左右滑
 import { addDays, parseDateKey } from '../utils/dateUtils';
 import { Cover } from './Cover';
+import { TornEdge } from './TornEdge';
 
 const WEEK = '日一二三四五六';
 const DAYS = 7;
@@ -22,6 +23,7 @@ export const RecentDays = ({ dateKey, data, onWall }) => {
                     return (
                         <li key={key}>
                             <a href={`#${key}`} className="torn" aria-label={`${date.getMonth() + 1} 月 ${date.getDate()} 日，${artist}《${album}》`}>
+                                <TornEdge seed={date.getDate() * 3 + 1} />
                                 <Cover record={{ date: key, ...data[key] }} />
                                 <span className="torn__date">
                                     <b>{String(date.getDate()).padStart(2, '0')}</b>

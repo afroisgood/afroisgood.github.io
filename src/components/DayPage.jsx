@@ -10,6 +10,7 @@ import { StudyNotes } from './StudyNotes';
 import { MonthCalendar } from './MonthCalendar';
 import { RecentDays } from './RecentDays';
 import { Cover } from './Cover';
+import { SheetEdge } from './TornEdge';
 import { IconArrowRight, IconShareUp, IconTurntable, StoneEditorIcon } from './Icons';
 
 const STREAMS = [['youtube', 'YouTube'], ['spotify', 'Spotify'], ['appleMusic', 'Apple Music'], ['other', '其他平台']];
@@ -137,6 +138,7 @@ export const DayPage = ({
 
             <div className="day__body wood">
                 <div className="sheet day__sheet">
+                    <SheetEdge />
                     <div className="sheet__paper paper">
                         <div className="day__flip">
                             <button type="button" disabled={!canPrev} onClick={() => onTurn(-1)}>‹ 前一天</button>

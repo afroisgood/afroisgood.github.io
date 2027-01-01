@@ -164,12 +164,11 @@ html.is-opening, html.is-opening body { overflow: hidden; }
 /* ── 一張撕下來的紙，下面疊著好幾張 ── */
 .sheet { position: relative; max-width: 1200px; margin: 0 auto; filter: drop-shadow(0 22px 18px rgb(0 0 0 / 0.5)); }
 .sheet__paper { position: relative; box-shadow: 0 4px 0 var(--edge-dark), 0 8px 0 var(--edge-light), 0 12px 0 var(--edge-dark), 0 16px 0 var(--edge-light), 0 20px 0 var(--edge-dark); }
-/* 上緣撕過的鋸齒 */
-.sheet::before, .sheet::after { content: ''; position: absolute; left: 0; right: 0; height: 16px; bottom: calc(100% - 1px); background: var(--paper); clip-path: var(--tear); }
-.sheet::before { background: var(--edge-dark); bottom: calc(100% + 3px); transform: scaleX(-1); }
-.sheet {
-    --tear: polygon(0 100%, 0 50%, 3% 50%, 3% 25%, 7% 25%, 7% 50%, 12% 50%, 12% 75%, 17% 75%, 17% 50%, 21% 50%, 21% 25%, 26% 25%, 26% 50%, 30% 50%, 30% 75%, 34% 75%, 34% 50%, 41% 50%, 41% 25%, 45% 25%, 45% 0, 49% 0, 49% 25%, 54% 25%, 54% 50%, 60% 50%, 60% 75%, 65% 75%, 65% 50%, 70% 50%, 70% 25%, 77% 25%, 77% 50%, 82% 50%, 82% 75%, 88% 75%, 88% 50%, 92% 50%, 92% 25%, 96% 25%, 96% 50%, 100% 50%, 100% 100%);
-}
+/* 上緣撕過的斷口（components/TornEdge.jsx） */
+.torn-edge { position: absolute; left: 0; bottom: calc(100% - 1px); display: block; width: 100%; height: 16px; color: var(--paper); pointer-events: none; }
+.torn-edge__fibre { fill: #fff8e6; }
+.torn-edge--under { bottom: calc(100% + 3px); color: var(--edge-dark); }
+.torn-edge--under .torn-edge__fibre { fill: #d9bd8b; }
 
 /* ── 單日頁 ── */
 .day { flex: 1; display: flex; flex-direction: column; }
@@ -254,10 +253,11 @@ html.is-opening, html.is-opening body { overflow: hidden; }
 .recent__head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 6px; }
 .recent__head h2 { font-size: 20px; font-weight: 900; }
 .recent__head button { min-height: 44px; font-size: 15px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
-.recent__row { display: flex; gap: 18px; overflow-x: auto; margin: 0 -10px; padding: 14px 20px 30px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 16px; }
+.recent__row { display: flex; gap: 18px; overflow-x: auto; margin: 0 -10px; padding: 20px 20px 30px; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 16px; }
 .recent__row::-webkit-scrollbar { display: none; }
 .recent__row li { flex: none; width: 152px; scroll-snap-align: start; }
-.torn { display: block; padding: 7px 7px 8px; background: #f1e3c4; color: var(--ink); box-shadow: 0 8px 14px rgb(0 0 0 / 0.5); transition: transform 0.2s; }
+.torn { position: relative; display: block; padding: 2px 7px 8px; background: #f1e3c4; color: var(--ink); filter: drop-shadow(0 7px 7px rgb(0 0 0 / 0.5)); transition: transform 0.2s; }
+.torn .torn-edge { height: 11px; color: #f1e3c4; }
 .recent__row li:nth-child(3n + 1) .torn { transform: rotate(-2.2deg); }
 .recent__row li:nth-child(3n + 2) .torn { transform: rotate(1.4deg) translateY(4px); }
 .recent__row li:nth-child(3n) .torn { transform: rotate(-0.6deg) translateY(-2px); }
@@ -355,6 +355,8 @@ html.is-opening, html.is-opening body { overflow: hidden; }
     .hero__shade { background: linear-gradient(rgb(26 13 7 / 0.94), rgb(26 13 7 / 0.8) 54px, rgb(26 13 7 / 0) 116px), linear-gradient(to top, var(--wall), rgb(26 13 7 / 0) 90px); }
     .day__body { padding: 0 24px 10px; }
     .day__sheet { top: -34px; }
+    .torn-edge { height: 20px; }
+    .torn .torn-edge { height: 13px; }
     .day__sheet .sheet__paper { padding: 6px clamp(32px, 4vw, 48px) 48px; }
     .day__flip { font-size: 16px; }
     .day__flip p { flex-direction: row; gap: 4px 14px; padding: 8px 0; line-height: 28px; }
@@ -392,7 +394,7 @@ html.is-opening, html.is-opening body { overflow: hidden; }
     .day__more:not(.day__more--text) .month__grid > [data-week]::before { content: attr(data-week); display: block; font-size: 13px; line-height: 24px; font-weight: 700; }
 
     .recent__head h2 { font-size: 24px; }
-    .recent__row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 22px; margin: 0; padding: 20px 6px 40px; overflow: visible; }
+    .recent__row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 22px; margin: 0; padding: 26px 6px 40px; overflow: visible; }
     .recent__row li { width: auto; }
     .torn__date b { font-size: 38px; }
 
