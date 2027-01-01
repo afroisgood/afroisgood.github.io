@@ -126,8 +126,8 @@ export const DailyArticle = ({
 
     return (
         <div className={`relative w-full max-w-5xl mx-auto ${className}`}>
-            {/* 封面在左、所有資訊收在右側 —— 日期／專輯／藝人只出現一次；日文原文與翻譯只有管理者登入後才顯示 */}
-            <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+            {/* 封面在左、所有資訊收在右側 —— 日期／專輯／藝人只出現一次；封面靠上對齊，專輯補充再長也不會把封面往下推；日文原文與翻譯只有管理者登入後才顯示 */}
+            <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
                 {/* 復古爵士海報文字裝飾：散落在右半邊，只在桌機＋短標題時顯示 */}
                 {!isLongHeadline && (
                     <div className="hidden lg:block absolute inset-0 pointer-events-none">
