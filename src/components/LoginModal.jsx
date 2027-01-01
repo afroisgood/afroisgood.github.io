@@ -2,8 +2,7 @@
 // 主頁的登入視窗：網站主人和受邀讀者共用，登入後單日頁會多出日曆原文、翻譯、單字和文法。
 // 網站主人用的帳號密碼跟後台（#admin）同一組，憑證也共用。
 import { useState } from 'react';
-import { RetroDialog } from './RetroDialog';
-import { labelStyle, inputStyle, hintStyle, errorStyle } from '../utils/retroFormStyles';
+import { PaperDialog } from './PaperDialog';
 
 // onLogin(username, password)：失敗時丟出可以直接顯示的錯誤訊息
 export const LoginModal = ({ onClose, onLogin }) => {
@@ -25,11 +24,9 @@ export const LoginModal = ({ onClose, onLogin }) => {
     };
 
     return (
-        <RetroDialog title="LOGIN" label="登入" onClose={onClose} onSubmit={handleSubmit}>
-            <p className="font-tc" style={hintStyle}>
-                受邀讀者登入後，單日頁會多出日曆原文、翻譯、單字和文法。帳號由網站主人提供，目前沒有開放註冊。
-            </p>
-            <label style={labelStyle} htmlFor="login-username">帳號</label>
+        <PaperDialog title="登入" onClose={onClose} onSubmit={handleSubmit}>
+            <p>受邀讀者登入後，單日頁會多出日曆原文、翻譯、單字和文法。帳號由網站主人提供，目前沒有開放註冊。</p>
+            <label htmlFor="login-username">帳號</label>
             <input
                 id="login-username"
                 value={username}
@@ -39,9 +36,8 @@ export const LoginModal = ({ onClose, onLogin }) => {
                 spellCheck={false}
                 autoFocus
                 required
-                style={inputStyle}
             />
-            <label style={labelStyle} htmlFor="login-password">密碼</label>
+            <label htmlFor="login-password">密碼</label>
             <input
                 id="login-password"
                 type="password"
@@ -49,13 +45,12 @@ export const LoginModal = ({ onClose, onLogin }) => {
                 onChange={e => setPassword(e.target.value)}
                 autoComplete="current-password"
                 required
-                style={inputStyle}
             />
-            {error && <p role="alert" className="font-tc" style={errorStyle}>{error}</p>}
-            <div style={{ display: 'flex', gap: '8px' }}>
-                <button type="submit" className="retro-btn" disabled={loading}>{loading ? '登入中…' : '登入'}</button>
-                <button type="button" className="retro-btn" onClick={onClose}>取消</button>
+            {error && <p role="alert">{error}</p>}
+            <div className="dialog__actions">
+                <button type="submit" className="btn-main" disabled={loading}>{loading ? '登入中…' : '登入'}</button>
+                <button type="button" className="btn-line" onClick={onClose}>取消</button>
             </div>
-        </RetroDialog>
+        </PaperDialog>
     );
 };

@@ -93,7 +93,7 @@ export const useYouTubePlayer = (videoId, { autoplay = true } = {}) => {
                     'controls': 0,     // 隱藏 YT 原生控制列
                     'rel': 0,          // 不顯示相關影片
                     'modestbranding': 1,
-                    'autoplay': autoplayRef.current ? 1 : 0, // 進入沉浸模式自動播放；預先暖機時不播
+                    'autoplay': autoplayRef.current ? 1 : 0, // 放上唱盤時自動播放；預先暖機時不播
                     'mute': 0,
                 },
                 events: {
@@ -116,7 +116,7 @@ export const useYouTubePlayer = (videoId, { autoplay = true } = {}) => {
         return () => { cancelled = true; };
     }, [videoId]);
 
-    // 預先暖機的播放器轉成要播放（例如從選單開沉浸模式）時，影片已經載好，補一個播放
+    // 預先暖機的播放器轉成要播放（放上唱盤）時，影片已經載好，補一個播放
     useEffect(() => {
         const p = playerRef.current;
         if (!autoplay || !p || typeof p.getPlayerState !== 'function') return;

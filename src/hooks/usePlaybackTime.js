@@ -7,7 +7,7 @@ export const formatTime = (seconds) => {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 };
 
-// 只有播放畫面在時才輪詢 YouTube 播放時間（唱臂與進度條共用）；沉浸模式與唱片行唱盤都用
+// 只有播放畫面在時才輪詢 YouTube 播放時間（唱臂與進度條共用）
 export const usePlaybackTime = (player, enabled) => {
     const [time, setTime] = useState({ current: 0, duration: 0 });
 

@@ -9,16 +9,15 @@ Daily Jazz Almanac — a retro-flavored web almanac for jazz lovers.
 
 ## 功能特色
 
-- **日曆導覽** — 以月曆形式瀏覽每天的推薦唱片，可連續跨年翻閱
-- **去年的今天** — 每篇文章底下連到前一年同一天的推薦
-- **沉浸式聆聽模式** — 全螢幕黑膠播放介面，整合 YouTube 播放器
-- **動態封面背景** — 依當日專輯封面自動生成模糊光暈背景
-- **3D 翻頁動畫** — CSS perspective 翻頁效果，呼應日曆撕頁概念
-- **鍵盤快捷鍵** — `← →` 切換日期、`I` 進入沉浸模式、`Space` 播放暫停、`Esc` 退出
+- **桌上的小日曆** — 單日頁是木桌上的一本日曆（three.js），進站時從六天前翻到今天；可以用手推著紙翻頁，跑不動 3D 的裝置自動換成平面版
+- **去年的今天** — 每一天都連到前一年同一天的推薦
+- **唱片牆** — 一個月的封面排成一面牆
+- **唱片行** — 走進店裡翻唱片；單日頁按「放上唱盤」也是到這裡播放（YouTube 播放器）
+- **鍵盤快捷鍵** — `← →` 切換日期、`Space` 播放暫停、`Esc` 關閉
 - **搜尋** — 依樂手、專輯或日期搜尋所有年份的推薦
-- **隨機探索** — 一鍵隨機跳轉至任一有資料的日期
+- **隨機一聽** — 隨機跳到任一有推薦的日子
 - **每日分享頁** — 分享連結 `/2026/10/23/` 帶有當天封面的 LINE／Facebook 預覽，點開後回到主站那一天
-- **行動版最佳化** — 底部抽屜式日曆、迷你播放控制列
+- **行動版最佳化** — 底部導覽列、迷你播放器
 - **後台管理介面** — 內建 Admin Panel 管理音樂資料（`#admin`）
 - **受邀讀者** — 登入後，單日頁多出日曆原文、翻譯、單字（含日文重音）和文法，可以聽發音
 
@@ -67,16 +66,21 @@ bash deploy.sh
 src/
 ├── App.jsx                 # 主程式、狀態管理、鍵盤快捷鍵
 ├── components/
-│   ├── DailyArticle.jsx    # 每日推薦文章主體
-│   ├── Sidebar.jsx         # 桌面版月曆側欄
-│   ├── MobileNav.jsx       # 行動版底部導覽列 + 日曆抽屜
-│   ├── ImmersiveMode.jsx   # 沉浸式聆聽模式
-│   ├── RetroMenuBar.jsx    # 頂部復古選單列
+│   ├── DayPage.jsx         # 單日頁
+│   ├── MonthWall.jsx       # 唱片牆
+│   ├── SiteHeader.jsx      # 頁首、分頁、登入按鈕；手機的底部導覽列
+│   ├── MiniPlayer.jsx      # 底部的迷你播放器
 │   ├── AdminPanel.jsx      # 後台資料管理
 │   └── ...
+├── desk/                   # 單日頁上方的小日曆
+│   ├── DeskHero.jsx        # 進站動畫、換日期、用手翻頁
+│   ├── deskScene.js        # 3D 版
+│   └── DeskFlat.jsx        # 平面版，底圖由 scripts/bake-desk.mjs 產生
+├── explore/                # 唱片行
 ├── hooks/
 │   └── useYouTubePlayer.js # YouTube IFrame API 封裝
-└── index.css               # 全域樣式、動畫定義
+├── site.css                # 網站外觀
+└── index.css               # 唱片行的樣式、共用動畫
 public/
 └── data/
     ├── 2026.json           # 每年一個檔案，一筆一天

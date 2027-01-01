@@ -2,8 +2,7 @@
 // 受邀讀者改自己的密碼。用初始密碼登入時會自動跳出來（initialPassword 是剛才輸入的密碼，不用再打一次，也可以先略過）；
 // 之後從選單的「修改密碼」打開，要先輸入目前的密碼。
 import { useState } from 'react';
-import { RetroDialog } from './RetroDialog';
-import { labelStyle, inputStyle, hintStyle, errorStyle } from '../utils/retroFormStyles';
+import { PaperDialog } from './PaperDialog';
 
 const MIN_PASSWORD = 8; // 跟 admin-worker/src/readers.js 一致
 
@@ -34,7 +33,7 @@ export const ChangePasswordModal = ({ username, initialPassword = '', onClose, o
 
     const passwordInput = (id, label, value, setValue, autoComplete, autoFocus = false) => (
         <>
-            <label style={labelStyle} htmlFor={id}>{label}</label>
+            <label htmlFor={id}>{label}</label>
             <input
                 id={id}
                 type="password"
@@ -43,21 +42,20 @@ export const ChangePasswordModal = ({ username, initialPassword = '', onClose, o
                 autoComplete={autoComplete}
                 autoFocus={autoFocus}
                 required
-                style={inputStyle}
             />
         </>
     );
 
     return (
-        <RetroDialog title="PASSWORD" label="修改密碼" onClose={onClose} onSubmit={handleSubmit}>
+        <PaperDialog title="修改密碼" onClose={onClose} onSubmit={handleSubmit}>
             {done ? (
                 <>
-                    <p role="status" className="font-tc" style={hintStyle}>密碼改好了，下次請用新密碼登入。其他裝置上的登入已經自動登出。</p>
-                    <button type="submit" className="retro-btn" autoFocus>完成</button>
+                    <p role="status">密碼改好了，下次請用新密碼登入。其他裝置上的登入已經自動登出。</p>
+                    <div className="dialog__actions"><button type="submit" className="btn-main" autoFocus>完成</button></div>
                 </>
             ) : (
                 <>
-                    <p className="font-tc" style={hintStyle}>
+                    <p>
                         {initialPassword
                             ? `歡迎，${username}！你現在用的是網站主人給的初始密碼，建議換成自己的密碼。`
                             : '輸入目前的密碼，再設定新的密碼。忘記密碼的話，請網站主人幫你重設。'}
@@ -67,13 +65,13 @@ export const ChangePasswordModal = ({ username, initialPassword = '', onClose, o
                     {!initialPassword && passwordInput('password-current', '目前的密碼', current, setCurrent, 'current-password', true)}
                     {passwordInput('password-new', `新密碼（至少 ${MIN_PASSWORD} 個字元）`, next, setNext, 'new-password', Boolean(initialPassword))}
                     {passwordInput('password-repeat', '再輸入一次新密碼', repeat, setRepeat, 'new-password')}
-                    {error && <p role="alert" className="font-tc" style={errorStyle}>{error}</p>}
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                        <button type="submit" className="retro-btn" disabled={loading}>{loading ? '儲存中…' : '更改密碼'}</button>
-                        <button type="button" className="retro-btn" onClick={onClose}>{initialPassword ? '之後再說' : '取消'}</button>
+                    {error && <p role="alert">{error}</p>}
+                    <div className="dialog__actions">
+                        <button type="submit" className="btn-main" disabled={loading}>{loading ? '儲存中…' : '更改密碼'}</button>
+                        <button type="button" className="btn-line" onClick={onClose}>{initialPassword ? '之後再說' : '取消'}</button>
                     </div>
                 </>
             )}
-        </RetroDialog>
+        </PaperDialog>
     );
 };

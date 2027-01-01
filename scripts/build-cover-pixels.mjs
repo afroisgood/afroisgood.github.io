@@ -3,10 +3,11 @@
 // 唱片行唱盤中間的標籤用它畫成像素風封面。封面放在 Discogs、Apple 等外站，瀏覽器不讓網頁讀外站圖片的像素，
 // 所以在部署時先算好、跟網站放在同一個網域。
 // 另外每年拼一張小縮圖 dist/cover-px/2026.webp（一格 32×32，依一年的第幾天排），3D 唱片行整間店的封面一次載完。
+// 單日頁桌上的 3D 日曆要把封面印在紙上，每一天再存一張 480×480 的 dist/cover-desk/2026-10-23.webp。
 // 只處理已經公開的日期；抓過的封面存在 .cache/cover-px（GitHub Actions 會快取這個資料夾），之後只抓新的。
 // 任何一張抓不到或解不開都直接略過（標籤改用預設的金色），不會讓部署失敗；失敗原因依網站彙整印在部署紀錄裡。
 
-import { readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdirSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
@@ -14,8 +15,10 @@ import sharp from 'sharp';
 const DIST = 'dist';
 const DATA_DIR = join(DIST, 'data');
 const OUT_DIR = join(DIST, 'cover-px');
+const DESK_DIR = join(DIST, 'cover-desk');
 const CACHE_DIR = join('.cache', 'cover-px');
 const SIZE = 60; // 與 src/explore/coverPixels.js 的 COVER_SIZE 一致
+const DESK_SIZE = 480; // 桌上日曆用的封面（src/desk/covers.js 讀）
 const THUMB = 32, COLUMNS = 20, ROWS = 19; // 年度縮圖，與 src/explore/coverPixels.js 一致
 const CONCURRENCY = 4;
 const TIMEOUT_MS = 15000;
@@ -37,9 +40,9 @@ const coverUrl = (entry) => {
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-// 下載封面（被限速或伺服器出錯時等一下再試一次），取中間的正方形縮成 SIZE×SIZE，輸出 rrggbb 連在一起的字串。
+// 下載封面（被限速或伺服器出錯時等一下再試一次）。
 // 只要 JPEG，但有些網站（例如 Apple）仍可能回 WebP／AVIF，sharp 都解得開。
-const fetchPixels = async (url) => {
+const fetchCover = async (url) => {
     let res;
     for (let attempt = 0; attempt < 2; attempt++) {
         res = await fetch(url, {
@@ -50,11 +53,15 @@ const fetchPixels = async (url) => {
         await sleep(2000);
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const { data, info } = await sharp(Buffer.from(await res.arrayBuffer()))
-        .flatten({ background: '#000000' })
-        .resize(SIZE, SIZE, { fit: 'cover' })
-        .raw()
-        .toBuffer({ resolveWithObject: true });
+    return Buffer.from(await res.arrayBuffer());
+};
+
+// 取中間的正方形縮成 size×size
+const square = (image, size) => sharp(image).flatten({ background: '#000000' }).resize(size, size, { fit: 'cover' });
+
+// 像素封面：rrggbb 連在一起的字串
+const toPixels = async (image) => {
+    const { data, info } = await square(image, SIZE).raw().toBuffer({ resolveWithObject: true });
     if (info.width !== SIZE || info.height !== SIZE || info.channels !== 3) throw new Error(`尺寸 ${info.width}×${info.height}×${info.channels}`);
     return data.toString('hex');
 };
@@ -65,6 +72,7 @@ const entries = readdirSync(DATA_DIR)
     .filter(entry => /^\d{4}-\d{2}-\d{2}$/.test(entry.date ?? '') && isVisible(entry.date) && coverUrl(entry));
 
 mkdirSync(OUT_DIR, { recursive: true });
+mkdirSync(DESK_DIR, { recursive: true });
 mkdirSync(CACHE_DIR, { recursive: true });
 
 let made = 0, fetched = 0;
@@ -81,19 +89,23 @@ const queue = [...entries];
 const worker = async () => {
     for (let entry = queue.shift(); entry; entry = queue.shift()) {
         const url = coverUrl(entry);
-        const cacheFile = join(CACHE_DIR, createHash('sha1').update(SIZE + ' ' + url).digest('hex') + '.txt');
-        let px = existsSync(cacheFile) ? readFileSync(cacheFile, 'utf8') : null;
-        if (!px) {
+        const cached = (size, type) => join(CACHE_DIR, createHash('sha1').update(size + ' ' + url).digest('hex') + type);
+        const pxFile = cached(SIZE, '.txt'), deskFile = cached(DESK_SIZE, '.webp');
+        let px = existsSync(pxFile) ? readFileSync(pxFile, 'utf8') : null;
+        if (!px || !existsSync(deskFile)) {
             try {
-                px = await fetchPixels(url);
-                writeFileSync(cacheFile, px);
+                const image = await fetchCover(url);
+                px = await toPixels(image);
+                writeFileSync(pxFile, px);
+                writeFileSync(deskFile, await square(image, DESK_SIZE).webp({ quality: 80 }).toBuffer());
                 fetched++;
             } catch (err) {
                 const reason = `${new URL(url).host}：${err.name === 'TimeoutError' ? '逾時' : err.message}`;
                 failures.set(reason, (failures.get(reason) ?? 0) + 1);
-                continue;
+                if (!px) continue; // 像素封面之前抓過的話照樣用，大張的下次部署再補
             }
         }
+        if (existsSync(deskFile)) copyFileSync(deskFile, join(DESK_DIR, `${entry.date}.webp`));
         writeFileSync(join(OUT_DIR, `${entry.date}.json`), JSON.stringify({ size: SIZE, px }));
         await addThumb(entry.date, px);
         made++;

@@ -155,7 +155,7 @@ const useRoomMotion = (room, enabled, size) => {
         return () => { cancelAnimationFrame(s.raf); s.raf = 0; };
     }, []);
 
-    // 打開唱片櫃、跟店長說話、進沉浸模式時停下來，免得放開按鍵的事件沒收到而一直走
+    // 打開唱片櫃、跟店長說話、開著對話框時停下來，免得放開按鍵的事件沒收到而一直走
     useEffect(() => {
         const s = sim.current;
         s.enabled = enabled;
@@ -428,7 +428,7 @@ export const ShopRoom = ({ character, crates, enabled, onOpenCrate, onTalk, onCh
     const sections = useMemo(() => crateSections(crates), [crates]);
     const room = useMemo(() => layoutRoom(crates, sections), [crates, sections]);
     const [guideWanted, setGuideOpen] = useState(false);
-    const guideOpen = guideWanted && enabled; // 打開唱片櫃、進沉浸模式時先收起來
+    const guideOpen = guideWanted && enabled; // 打開唱片櫃、開著對話框時先收起來
     const guideRef = useRef(null);
     const walking = enabled && !guideOpen;
 

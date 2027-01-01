@@ -30,4 +30,5 @@
 
 ## 檢查
 
-- `npm run build`（會一併產生每日分享頁，以及唱片行唱盤標籤用的像素封面 `dist/cover-px/`；抓不到的封面會略過，不會讓 build 失敗）、`npm run lint`。lint 目前有 13 個原本就存在的問題，新改動不要讓數量增加。
+- `npm run build`（會一併產生每日分享頁，唱片行唱盤標籤用的像素封面 `dist/cover-px/`，以及單日頁日曆用的封面 `dist/cover-desk/`；抓不到的封面會略過，不會讓 build 失敗）、`npm run lint`。lint 目前有 13 個原本就存在的問題，新改動不要讓數量增加。
+- 改過 `src/desk` 的場景（鏡頭、燈光、桌上的東西）要重跑 `scripts/bake-desk.mjs`，平面版的底圖才會跟著換；跑法寫在檔案開頭。

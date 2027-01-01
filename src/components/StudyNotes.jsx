@@ -7,7 +7,7 @@ import { speechItems } from '../utils/speechText';
 import { ADMIN_WORKER_URL } from '../utils/adminSession';
 import { accentMark } from '../utils/accent';
 
-const LABEL_CLS = 'font-mono text-[11px] font-bold tracking-[0.25em] uppercase text-[#7a5840] mb-4';
+const LABEL_CLS = 'font-mono text-[11px] font-bold tracking-[0.25em] uppercase text-[#64462e] mb-4';
 
 const fetchSpeech = async (token, date, id) => {
     const res = await fetch(`${ADMIN_WORKER_URL}/speech?date=${date}&id=${id}`, { headers: { Authorization: 'Bearer ' + token } });
@@ -31,7 +31,7 @@ const SpeakButton = ({ id, item, label, speech, className = '' }) => {
             aria-label={speaking ? '停止朗讀' : `朗讀${label}`}
             title={speaking ? '停止朗讀' : `朗讀${label}`}
             // 負邊界：按得到的範圍有 36px，但不把行高撐開
-            className={`inline-flex items-center justify-center w-9 h-9 -my-2 align-middle rounded-full transition-colors ${className} ${speaking ? 'text-[#b45309] bg-amber-200/60' : 'text-[#7a5840] hover:text-stone-900 hover:bg-stone-900/5'}`}
+            className={`inline-flex items-center justify-center w-9 h-9 -my-2 align-middle rounded-full transition-colors ${className} ${speaking ? 'text-[#b45309] bg-amber-200/60' : 'text-[#64462e] hover:text-stone-900 hover:bg-stone-900/5'}`}
         >
             <IconVolume size={16} className={speaking ? 'animate-pulse' : ''} />
         </button>
@@ -42,7 +42,7 @@ const Item = ({ id, term, accent, reading, text, example, items, speech }) => (
     <div className="lg:grid lg:grid-cols-[11rem_1fr] lg:gap-5">
         <dt lang="ja" className="text-[15px] lg:text-base font-bold leading-[1.7] break-words">
             {term}
-            {term && accentMark(accent) && <span role="img" aria-label={`重音 ${accent}`} title={`重音 ${accent}`} className="ml-1 font-normal text-[#7a5840]">{accentMark(accent)}</span>}
+            {term && accentMark(accent) && <span role="img" aria-label={`重音 ${accent}`} title={`重音 ${accent}`} className="ml-1 font-normal text-[#64462e]">{accentMark(accent)}</span>}
             {items[`${id}-word`] && <SpeakButton id={`${id}-word`} item={items[`${id}-word`]} label="單字" speech={speech} />}
             {reading && <span className="ml-2 lg:ml-0 lg:block text-[13px] font-normal text-stone-600">{reading}</span>}
         </dt>

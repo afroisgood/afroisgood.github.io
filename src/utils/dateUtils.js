@@ -58,3 +58,23 @@ export const isDateVisible = (dateStr) => {
     );
     return hour >= 7;
 };
+
+/** 第一張推薦的日期，日曆翻到這裡為止 */
+export const FIRST_DATE = `${FIRST_YEAR}-01-01`;
+
+/** "YYYY-MM-DD" → Date（當地時間的那一天） */
+export const parseDateKey = (key) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d);
+};
+
+/** 某一天往前或往後數幾天，進出都是 "YYYY-MM-DD" */
+export const addDays = (key, n) => {
+    const date = parseDateKey(key);
+    date.setDate(date.getDate() + n);
+    return formatDateString(date);
+};
+
+/** "2027 年 1 月 1 日 星期五" */
+export const formatLongDate = (date) =>
+    `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日 星期${'日一二三四五六'[date.getDay()]}`;

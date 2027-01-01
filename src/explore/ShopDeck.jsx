@@ -168,7 +168,7 @@ export const ShopDeck = ({
     }, [placing, record.date, cutMs]);
 
     // 落定後：Esc 回到店裡，← → 換同一櫃的上一張／下一張（Space 播放／暫停由 App 處理）。
-    // 唱片行被切走（閱讀這天）或沉浸模式全螢幕時不搶按鍵
+    // 唱片行被切走（閱讀這天）或開著對話框時不搶按鍵
     useEffect(() => {
         if (placing || !enabled) return;
         const onKey = (e) => {

@@ -5,7 +5,7 @@ import { Fragment, useMemo } from 'react';
 import { parseArticleContent } from '../utils/articleContent';
 
 const REF_PATTERN = /[（(]註\s*(\d+)[）)]/;
-const LABEL_CLS = 'font-mono text-[11px] font-bold tracking-[0.25em] uppercase text-[#7a5840]';
+const LABEL_CLS = 'font-mono text-[11px] font-bold tracking-[0.25em] uppercase text-[#64462e]';
 
 export const ArticleBody = ({ content, noteIdPrefix }) => {
     const { paragraphs, notes } = useMemo(() => parseArticleContent(content), [content]);
@@ -33,7 +33,7 @@ export const ArticleBody = ({ content, noteIdPrefix }) => {
                 type="button"
                 onClick={() => scrollToNote(part)}
                 aria-label={`跳到註解 ${part}`}
-                className="mx-0.5 align-super font-mono text-[11px] font-bold text-[#7a5840] underline decoration-dotted underline-offset-2 hover:text-stone-900"
+                className="mx-0.5 align-super font-mono text-[11px] font-bold text-[#64462e] underline decoration-dotted underline-offset-2 hover:text-stone-900"
             >
                 註{part}
             </button>
@@ -75,7 +75,7 @@ export const ArticleBody = ({ content, noteIdPrefix }) => {
                                 tabIndex={-1}
                                 className="flex gap-3 -mx-2 px-2 py-1 rounded-sm text-[13px] lg:text-sm leading-[1.85] text-stone-700 outline-none transition-colors duration-500 focus:bg-amber-100/70"
                             >
-                                <span className="shrink-0 pt-[3px] font-mono text-[11px] font-bold text-[#7a5840]">註{note.num}</span>
+                                <span className="shrink-0 pt-[3px] font-mono text-[11px] font-bold text-[#64462e]">註{note.num}</span>
                                 <div>
                                     {note.title && <p className="font-bold text-stone-800">{note.title}</p>}
                                     {note.body && <p className="whitespace-pre-line">{note.body}</p>}
