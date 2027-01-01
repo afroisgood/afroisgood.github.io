@@ -61,7 +61,7 @@ html.is-opening, html.is-opening body { overflow: hidden; }
     box-shadow: inset 0 4px 0 var(--green-light), inset 0 -7px 0 var(--green-dark);
     letter-spacing: 0.06em;
 }
-.btn-main:hover { background: #256a55; }
+@media (hover: hover) { .btn-main:hover { background: #256a55; } }
 .btn-main:active { padding: 3px 18px 2px; box-shadow: inset 0 4px 0 var(--green-dark), inset 0 -3px 0 var(--green-dark); }
 .btn-line {
     /* 框線畫在裡面，四個角再補一格，缺角才是實的 */
@@ -72,7 +72,7 @@ html.is-opening, html.is-opening body { overflow: hidden; }
     box-shadow: inset 0 0 0 3px currentColor, inset 0 -7px 0 currentColor;
     font-size: 15px; font-weight: 700;
 }
-.btn-line:hover:not(:disabled) { background-color: rgb(38 19 11 / 0.1); }
+@media (hover: hover) { .btn-line:hover:not(:disabled) { background-color: rgb(38 19 11 / 0.1); } }
 .btn-line:disabled { opacity: 0.4; }
 /* 剪掉的形狀會把外框線一起剪掉，所以焦點畫在裡面 */
 .site .btn-main:focus-visible, .site .btn-line:focus-visible { outline-offset: -9px; }
