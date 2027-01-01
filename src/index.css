@@ -1048,6 +1048,30 @@ body {
 .shop-deck__back { position: absolute; top: 10px; left: 10px; min-height: 36px; font-size: 12px; }
 .shop-deck .crate-browser__album { font-size: 21px; }
 @media (min-width: 1024px) { .shop-deck .crate-browser__album { font-size: 24px; } }
+/* 便條紙顯示全文（翻唱片、跟店長說話的還是節錄）。長文擺正比較好讀；在電腦上佔滿面板剩下的高度、在紙裡捲動，
+   視窗太矮（不到 700px）或手機就整張展開，跟著外層一起捲。
+   上下緣的淡影表示還有沒讀到的：跟著內容走的紙色（local）蓋住固定的影子，捲到底就看不到 */
+.shop-deck__note { flex: none; }
+.shop-deck__note .crate-pop__text { display: block; -webkit-line-clamp: none; overflow: visible; }
+.shop-deck__note--long { transform: none; }
+.shop-deck__note-scroll:focus-visible { outline: 2px solid #b4513a; outline-offset: -2px; }
+@media (min-width: 1024px) and (min-height: 700px) {
+    .shop-deck__note--long { flex: 0 1 auto; min-height: 200px; display: flex; flex-direction: column; align-items: flex-start; padding-bottom: 0; }
+    .shop-deck__note--long .crate-pop__label { flex: none; }
+    .shop-deck__note--long .shop-deck__note-scroll {
+        flex: 0 1 auto; min-height: 0; align-self: stretch; margin: 0 -12px; padding: 2px 10px 12px 12px;
+        overflow-y: auto;
+        background:
+            linear-gradient(#fde68a 40%, rgba(253, 230, 138, 0)) top / 100% 36px no-repeat local,
+            linear-gradient(rgba(253, 230, 138, 0), #fde68a 60%) bottom / 100% 36px no-repeat local,
+            linear-gradient(rgba(122, 78, 20, 0.35), rgba(122, 78, 20, 0)) top / 100% 12px no-repeat scroll,
+            linear-gradient(rgba(122, 78, 20, 0), rgba(122, 78, 20, 0.35)) bottom / 100% 12px no-repeat scroll;
+    }
+    /* Mac 平常會把捲軸藏起來；自己畫一條，一直看得到 */
+    .shop-deck__note-scroll::-webkit-scrollbar { width: 8px; }
+    .shop-deck__note-scroll::-webkit-scrollbar-track { background: rgba(28, 20, 16, 0.12); }
+    .shop-deck__note-scroll::-webkit-scrollbar-thumb { background: #8a5a3a; }
+}
 
 /* 唱片行 3D 版（.shop-root--3d）：畫面由 shop3d/ 畫在畫布上，這裡是疊在上面的介面和同一套木頭質感的視窗 */
 .shop-room--3d { background: #0c0a10; cursor: default; touch-action: auto; }

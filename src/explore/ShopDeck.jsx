@@ -15,6 +15,7 @@ import { useCoverPixels, labelImage, LABEL_R } from './coverPixels';
 
 const CUT_MS = 2300; // 與 index.css 的 .deck-cut-* 動畫總長一致
 const SWAP_MS = 1000; // 與 index.css 的 .deck-swap-* 動畫總長、--cut-delay 一致
+const LONG_NOTE = 120; // 超過這個字數的便條紙擺正、在電腦上改成紙裡捲動；短的照原本整張斜斜貼著
 
 const OUTLINE = '#1c1410';
 
@@ -228,7 +229,8 @@ export const ShopDeck = ({
     };
 
     const note = record.editorNote?.trim();
-    const albumNote = record.albumNotes?.trim();
+    const noteText = note || record.albumNotes?.trim();
+    const noteLabel = note ? '石編的話' : '專輯補充';
     const streamLinks = STREAM_LINKS.filter(l => record[l.key]);
 
     // 平面版的背景：木板牆
@@ -433,10 +435,14 @@ export const ShopDeck = ({
                 </div>
                 <p className="shop-hud__keys shop-deck__keys">Space 播放／暫停 · ← → 換唱片 · Esc 回到店裡</p>
 
-                {(note || albumNote) && (
-                    <div className="crate-pop">
-                        <span className="crate-pop__label">{note ? '石編的話' : '專輯補充'}</span>
-                        <p className="crate-pop__text">{note || albumNote}</p>
+                {/* 唱盤畫面是坐下來聽的地方，顯示全文：電腦上長文在便條紙裡捲動，播放鍵留在原位；手機和矮視窗整張展開 */}
+                {noteText && (
+                    <div className={`crate-pop shop-deck__note${noteText.length > LONG_NOTE ? ' shop-deck__note--long' : ''}`}>
+                        <span className="crate-pop__label">{noteLabel}</span>
+                        {/* 換唱片時重掛，從頭開始讀 */}
+                        <div key={record.date} className="shop-deck__note-scroll" role="region" aria-label={noteLabel} tabIndex={0}>
+                            <p className="crate-pop__text">{noteText}</p>
+                        </div>
                     </div>
                 )}
             </aside>
