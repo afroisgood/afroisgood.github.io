@@ -25,7 +25,6 @@ export const LoginModal = ({ onClose, onLogin }) => {
 
     return (
         <PaperDialog title="登入" onClose={onClose} onSubmit={handleSubmit}>
-            <p>受邀讀者登入後，單日頁會多出日曆原文、翻譯、單字和文法。帳號由網站主人提供，目前沒有開放註冊。</p>
             <label htmlFor="login-username">帳號</label>
             <input
                 id="login-username"
